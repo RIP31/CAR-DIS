@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -7,6 +7,7 @@ from app.core.pagination import Page, pagination, set_pagination_headers
 from app.models.vehicle import Vehicle
 from app.schemas.vehicle import VehicleCreate, VehicleResponse, VehicleSearchParams, VehicleUpdate
 from app.services.inventory_service import InventoryService
+from app.services.storage_service import store_vehicle_image
 from app.services.vehicle_service import VehicleService
 
 router = APIRouter(prefix="/api/vehicles", tags=["Vehicles"])
@@ -31,6 +32,19 @@ def create_vehicle(
 ) -> VehicleResponse:
     vehicle = VehicleService(db).create_vehicle(payload)
     return VehicleResponse.model_validate(vehicle)
+
+
+@router.post("/images", status_code=status.HTTP_201_CREATED)
+async def upload_vehicle_image(
+    file: UploadFile = File(...),
+    current_admin=Depends(get_current_admin),
+) -> dict[str, str]:
+    """Admin-only: store an image in Supabase Storage and return its public URL."""
+    from app.core.settings import get_settings
+
+    limit = get_settings().max_image_bytes
+    data = await file.read(limit + 1)  # never read more than the limit allows
+    return {"url": store_vehicle_image(data, actor_id=current_admin.id)}
 
 
 @router.get("/search", response_model=list[VehicleResponse])

@@ -7,8 +7,25 @@ from app.core.pagination import Page, pagination, set_pagination_headers
 from app.core.rate_limit import check_identifier_limit, rate_limit
 from app.core.session import clear_session_cookies, set_session_cookies
 from app.models.user import User, UserRole
-from app.schemas.auth import AdminUserCreate, RoleUpdate, Token, UserCreate, UserLogin, UserResponse
+from app.schemas.auth import (
+    AdminUserCreate,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    MessageResponse,
+    ResetPasswordRequest,
+    RoleUpdate,
+    Token,
+    UserCreate,
+    UserLogin,
+    UserResponse,
+    VerifyEmailRequest,
+)
+from app.services.account_service import AccountService
 from app.services.auth_service import AuthService
+
+RESET_REQUESTED = "If an account exists for that email, a password reset link has been sent."
+VERIFICATION_SENT = "If your email still needs verifying, a new link has been sent."
+
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 admin_router = APIRouter(prefix="/api/admin/users", tags=["Admin - Users"])
@@ -31,6 +48,7 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)) -> UserRes
         user = AuthService(db).register_user(payload)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    AccountService(db).send_verification(user)
     return UserResponse.model_validate(user)
 
 
@@ -58,6 +76,65 @@ def logout_user() -> Response:
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     clear_session_cookies(response)
     return response
+
+
+@router.post(
+    "/password/forgot",
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("password-reset", "rate_limit_password_reset"))],
+)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)) -> MessageResponse:
+    # Same answer whether or not the account exists (no account enumeration).
+    check_identifier_limit("password-reset-account", payload.email, "rate_limit_password_reset")
+    AccountService(db).request_password_reset(payload.email)
+    return MessageResponse(detail=RESET_REQUESTED)
+
+
+@router.post(
+    "/password/reset",
+    response_model=MessageResponse,
+    dependencies=[Depends(rate_limit("password-reset-confirm", "rate_limit_password_reset"))],
+)
+def reset_password(payload: ResetPasswordRequest, response: Response, db: Session = Depends(get_db)) -> MessageResponse:
+    AccountService(db).reset_password(payload.token, payload.new_password)
+    clear_session_cookies(response)
+    return MessageResponse(detail="Your password has been reset. Please sign in.")
+
+
+@router.post("/password/change", response_model=MessageResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> MessageResponse:
+    user = AccountService(db).change_password(current_user, payload.current_password, payload.new_password)
+    # Other sessions are revoked by token_version; keep this browser signed in.
+    set_session_cookies(response, AuthService(db).issue_token(user).access_token)
+    return MessageResponse(detail="Password changed.")
+
+
+@router.post(
+    "/verify-email",
+    response_model=UserResponse,
+    dependencies=[Depends(rate_limit("verify-email", "rate_limit_password_reset"))],
+)
+def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)) -> UserResponse:
+    return UserResponse.model_validate(AccountService(db).verify_email(payload.token))
+
+
+@router.post(
+    "/verify-email/resend",
+    response_model=MessageResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def resend_verification(
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+) -> MessageResponse:
+    check_identifier_limit("verify-resend", current_user.id, "rate_limit_password_reset")
+    AccountService(db).send_verification(current_user)
+    return MessageResponse(detail=VERIFICATION_SENT)
 
 
 @router.get("/me", response_model=UserResponse)

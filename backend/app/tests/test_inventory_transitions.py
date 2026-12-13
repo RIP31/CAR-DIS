@@ -230,3 +230,49 @@ def test_money_is_exact(client, setup) -> None:
     ).json()
     purchase = _reserve(client, user, created["id"], 3).json()
     assert purchase["purchase_price"] == 0.3  # float math would give 0.30000000000000004
+
+
+# --------------------------------------------------------------------------
+# Customer self-service cancellation
+# --------------------------------------------------------------------------
+def test_customer_can_cancel_own_reservation_and_stock_returns(client, db_session, setup) -> None:
+    admin, user, vehicle = setup
+    purchase = _reserve(client, user, vehicle["id"], quantity=2).json()
+    assert purchase["can_cancel"] is True
+    assert _stock(client, vehicle["id"]) == 1
+
+    response = client.post(f"/api/purchases/{purchase['id']}/cancel", headers=bearer(user), json={"reason": "Changed my mind"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "Cancelled"
+    assert body["can_cancel"] is False
+    assert body["timeline"][-1]["actor"] == "customer"
+    assert _stock(client, vehicle["id"]) == 3
+    _assert_consistent(db_session, vehicle["id"], 3)
+
+
+def test_customer_cannot_cancel_someone_elses_reservation(client, db_session, setup) -> None:
+    admin, user, vehicle = setup
+    other = register_and_login(client, db_session, email="inv-other@example.com", role="USER")
+    purchase = _reserve(client, user, vehicle["id"]).json()
+    response = client.post(f"/api/purchases/{purchase['id']}/cancel", headers=bearer(other), json={})
+    assert response.status_code == 404
+    assert _stock(client, vehicle["id"]) == 2
+
+
+def test_customer_cannot_cancel_after_payment(client, db_session, setup) -> None:
+    admin, user, vehicle = setup
+    purchase = _reserve(client, user, vehicle["id"]).json()
+    for status in ["Dealer Reviewing", "Confirmed", "Documents Verification", "Finance Approval", "Payment Received"]:
+        assert _set_status(client, admin, purchase["id"], status).status_code == 200
+    mine = client.get(f"/api/purchases/{purchase['id']}", headers=bearer(user)).json()
+    assert mine["can_cancel"] is False
+    response = client.post(f"/api/purchases/{purchase['id']}/cancel", headers=bearer(user), json={})
+    assert response.status_code == 409
+    assert _stock(client, vehicle["id"]) == 2
+
+
+def test_customer_cancel_requires_auth(client, setup) -> None:
+    admin, user, vehicle = setup
+    purchase = _reserve(client, user, vehicle["id"]).json()
+    assert client.post(f"/api/purchases/{purchase['id']}/cancel", json={}).status_code == 401
