@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import get_current_admin, get_current_user
 from app.core.pagination import Page, pagination, set_pagination_headers
+from app.core.rate_limit import check_identifier_limit, rate_limit
+from app.core.session import clear_session_cookies, set_session_cookies
 from app.models.user import User, UserRole
 from app.schemas.auth import AdminUserCreate, RoleUpdate, Token, UserCreate, UserLogin, UserResponse
 from app.services.auth_service import AuthService
@@ -12,7 +14,12 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 admin_router = APIRouter(prefix="/api/admin/users", tags=["Admin - Users"])
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("register", "rate_limit_register"))],
+)
 def register_user(payload: UserCreate, db: Session = Depends(get_db)) -> UserResponse:
     # Never accept a privileged role from a public request.
     if payload.role is not None and payload.role != UserRole.USER:
@@ -27,12 +34,30 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)) -> UserRes
     return UserResponse.model_validate(user)
 
 
-@router.post("/login", response_model=Token)
-def login_user(payload: UserLogin, db: Session = Depends(get_db)) -> Token:
+@router.post(
+    "/login",
+    response_model=Token,
+    dependencies=[Depends(rate_limit("login", "rate_limit_login"))],
+)
+def login_user(payload: UserLogin, response: Response, db: Session = Depends(get_db)) -> Token:
+    # Per-account limit as well as per-IP, so one account cannot be brute
+    # forced from many addresses.
+    check_identifier_limit("login-account", payload.email, "rate_limit_login")
     try:
-        return AuthService(db).login_user(payload)
+        token = AuthService(db).login_user(payload)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    # Browsers use the HttpOnly cookie; the body token remains for API clients.
+    set_session_cookies(response, token.access_token)
+    response.headers["Cache-Control"] = "no-store"
+    return token
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout_user() -> Response:
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_session_cookies(response)
+    return response
 
 
 @router.get("/me", response_model=UserResponse)

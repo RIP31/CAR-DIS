@@ -4,12 +4,18 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.dependencies import get_current_admin
 from app.core.pagination import Page, pagination, set_pagination_headers
+from app.core.rate_limit import rate_limit
 from app.schemas.callback import CallbackCreate, CallbackResponse
 from app.services.callback_service import CallbackService
 
 router = APIRouter(prefix="/api/callbacks", tags=["Callbacks"])
 
-@router.post("", response_model=CallbackResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CallbackResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("callback", "rate_limit_callback"))],
+)
 def create_callback(
     payload: CallbackCreate,
     db: Session = Depends(get_db),

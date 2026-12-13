@@ -29,6 +29,9 @@ def create_user(
 def login(client: TestClient, email: str, password: str = DEFAULT_PASSWORD) -> str:
     response = client.post("/api/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
+    # Bearer-token helper: drop the browser session cookies so tests that use
+    # several identities (or none) are not silently authenticated by a cookie.
+    client.cookies.clear()
     return response.json()["access_token"]
 
 
