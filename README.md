@@ -18,13 +18,19 @@ CAR-DIS (Car Dealership Inventory System) is a state-of-the-art, full-stack auto
 - **Lead Submission Form**: Request callbacks for specific models, registering leads directly in the admin registry.
 
 ### 3. Purchases, Invoicing & Timeline Tracking
-- **Inventory Reservation System**: Implements secure database-row transaction locks during checkouts to prevent double-booking or overselling stock.
-- **Client Reservation Portal**: "My Reservations" tab displays dynamic timelines illustrating order validation stages (`Pending` ➔ `Confirmed` ➔ `Shipped` ➔ `Delivered`).
-- **Print-Optimized E-Invoices**: Generates clean invoice layouts containing customer logs, transaction timestamps, and inventory details, printable directly to PDF.
+- **Inventory Reservation System**: Row locks plus an atomic conditional stock update, so concurrent reservations can never oversell.
+- **Client Reservation Portal**: "My Reservations" shows an 11-stage timeline (`Reservation Submitted` ➔ `Dealer Reviewing` ➔ `Confirmed` ➔ `Documents Verification` ➔ `Finance Approval` ➔ `Payment Pending` ➔ `Payment Received` ➔ `Ready for Delivery` ➔ `Delivered`, plus `Cancelled`/`Rejected`). Customers can cancel until payment is received; stock is returned automatically.
+- **Print-Optimized E-Invoices**: Invoice layouts with exact (cent-accurate) totals, printable directly to PDF; cancelled reservations are marked void.
+
+### Accounts & Security
+- Email verification, password reset and password change; sessions in HttpOnly cookies with CSRF protection.
+- Government ID numbers and dates of birth encrypted at rest and masked in the UI; admin reveal is audit-logged.
+- Rate limiting, security headers, validated inputs and consistent error messages. See [docs/SECURITY.md](docs/SECURITY.md).
 
 ### 4. Admin Fleet Control Panel
 - **Global Sales Dashboard**: Interactive stats panel tracking total sales volume, count, and active orders.
-- **Inventory CRUD Panel**: Complete management dashboard allowing administrators to list new vehicles, edit specifications, modify stock levels, or remove listings.
+- **Inventory CRUD Panel**: Complete management dashboard allowing administrators to list new vehicles, edit specifications, upload images, modify stock levels, or remove listings.
+- **Reservation Panel**: Paginated, filterable reservation pipeline with workflow validation, dealer notes and delivery dates.
 
 ---
 
@@ -38,11 +44,13 @@ CAR-DIS (Car Dealership Inventory System) is a state-of-the-art, full-stack auto
 - **HTTP Client**: Axios
 
 ### Backend
-- **Framework**: FastAPI (Python 3.10+)
-- **Database**: PostgreSQL (Supabase cloud host) + SQLAlchemy 2.0 ORM
-- **Migration**: Alembic
+- **Framework**: FastAPI (Python 3.12+)
+- **Database**: PostgreSQL (Supabase) + SQLAlchemy 2.0 ORM; SQLite for local development
+- **Migration**: Alembic (the only way the schema changes)
 - **Validation**: Pydantic v2
-- **Testing**: Pytest, HTTPX
+- **Auth & crypto**: PyJWT, bcrypt, AES-256-GCM (`cryptography`)
+- **Infrastructure**: Vercel (serverless), Upstash Redis (rate limits), Resend (email), Supabase Storage (images)
+- **Testing**: Pytest (+ coverage), Vitest + React Testing Library, GitHub Actions
 
 ---
 
@@ -61,20 +69,24 @@ CAR-DIS (Car Dealership Inventory System) is a state-of-the-art, full-stack auto
    # macOS/Linux:
    source .venv/bin/activate
    ```
-3. Install dependencies:
+3. Install dependencies (development tools included):
    ```bash
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    ```
-4. Set up environment variables:
+4. Set up environment variables (the example uses a local SQLite database and placeholders only):
    ```bash
    copy .env.example .env
-   # Edit .env and supply DATABASE_URL and JWT_SECRET_KEY
+   # Generate JWT_SECRET_KEY and PII_ENCRYPTION_KEY with the commands in the file
    ```
-5. Apply database migrations:
+5. Create the schema:
    ```bash
    python -m alembic upgrade head
    ```
-6. Run the dev server:
+6. Create an administrator (public sign-up only creates customers):
+   ```bash
+   python -m app.scripts.create_admin --email you@example.com --name "Admin"
+   ```
+7. Run the dev server (in development, verification and reset emails are kept in memory, not sent):
    ```bash
    python -m uvicorn app.main:app --reload --port 8000
    ```
@@ -103,17 +115,33 @@ Verify system stability and run local tests using the following commands:
 ### Backend Tests
 ```bash
 cd backend
-.venv\Scripts\pytest --cov=app app/tests/
+python -m pytest                     # with coverage (see pytest.ini)
+python -m alembic check              # models and migrations agree
+python -m pip_audit -r requirements.txt
 ```
+Set `DATABASE_URL` / `TEST_MIGRATION_DATABASE_URL` to PostgreSQL databases to run the same suite against PostgreSQL (CI does this).
 
-### Frontend Tests & Typecheck
+### Frontend Tests, Lint, Typecheck & Build
 ```bash
 cd frontend
-# Run Type Checker
-npx tsc --noEmit
-# Run Vitest test runner
-npm run test
+npm run lint
+npm run typecheck
+npm run test            # or npm run test:coverage
+npm run build
+npm audit
 ```
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every push and pull request.
+
+---
+
+## 🚢 Deployment & Operations
+
+- [Deployment guide (Vercel + Supabase)](docs/DEPLOYMENT.md): production checklist, smoke test, rollback
+- [Environment variables](docs/ENVIRONMENT_VARIABLES.md)
+- [Database migrations](docs/DATABASE_MIGRATIONS.md): including the one-time migration of the existing database
+- [Security](docs/SECURITY.md): security model, **required credential rotation**, key rotation
+- [API reference](docs/API.md)
 
 ---
 

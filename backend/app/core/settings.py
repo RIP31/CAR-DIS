@@ -42,6 +42,12 @@ KNOWN_PLACEHOLDER_SECRETS = {
 MIN_JWT_SECRET_LENGTH = 32
 
 
+def _is_placeholder_secret(value: str) -> bool:
+    """Known sample values, or template markers such as ``<generate-...>``."""
+    lowered = value.strip().lower()
+    return lowered in KNOWN_PLACEHOLDER_SECRETS or ("<" in lowered and ">" in lowered)
+
+
 class ConfigurationError(RuntimeError):
     """Raised when the configuration is unsafe or incomplete."""
 
@@ -208,13 +214,13 @@ def build_settings(env: Mapping[str, str]) -> Settings:
     if production:
         if not jwt_secret:
             errors.append("JWT_SECRET_KEY is required in production.")
-        elif jwt_secret.lower() in KNOWN_PLACEHOLDER_SECRETS:
-            errors.append("JWT_SECRET_KEY is a known placeholder value.")
+        elif _is_placeholder_secret(jwt_secret):
+            errors.append("JWT_SECRET_KEY is a placeholder value; generate a random secret.")
         elif len(jwt_secret) < MIN_JWT_SECRET_LENGTH:
             errors.append(
                 f"JWT_SECRET_KEY must be at least {MIN_JWT_SECRET_LENGTH} characters."
             )
-    elif not jwt_secret or jwt_secret.lower() in KNOWN_PLACEHOLDER_SECRETS:
+    elif not jwt_secret or _is_placeholder_secret(jwt_secret):
         # Development/test: never fall back to a predictable secret.
         jwt_secret = secrets.token_urlsafe(48)
         if app_env == "development":

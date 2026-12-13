@@ -122,3 +122,14 @@ def test_secrets_are_not_in_repr() -> None:
     text = repr(settings)
     assert STRONG_SECRET not in text
     assert PII_KEY not in text
+
+
+@pytest.mark.parametrize("value", ["<generate-a-random-64-char-secret>", "change-me", "  SECRET  "])
+def test_production_rejects_placeholder_secrets(value) -> None:
+    with pytest.raises(ConfigurationError, match="placeholder"):
+        build_settings(production_env(JWT_SECRET_KEY=value))
+
+
+def test_development_replaces_template_placeholder() -> None:
+    settings = build_settings({"APP_ENV": "development", "JWT_SECRET_KEY": "<generate-a-random-64-char-secret>"})
+    assert "<" not in settings.jwt_secret_key
