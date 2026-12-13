@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+jobs:
+  backend:
+    name: Backend tests (SQLite), coverage, audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Syntax check
+        run: python -m compileall -q app alembic
+      - name: Tests with coverage
+        # The suite generates throwaway JWT/PII keys itself; no secrets are needed.
+        run: python -m pytest -W ignore --cov=app --cov-config=.coveragerc --cov-report=term --cov-fail-under=85
+      - name: Dependency vulnerability audit
+        run: python -m pip_audit -r requirements.txt --progress-spinner off
+
+  backend-postgres:
+    name: Backend tests and migrations (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cardis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      PGPASSWORD: postgres
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cardis_test
+      TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cardis_migrations_test
+      MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/cardis_alembic
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Create extra databases
+        run: |
+          psql -h localhost -U postgres -c "CREATE DATABASE cardis_migrations_test"
+          psql -h localhost -U postgres -c "CREATE DATABASE cardis_alembic"
+      - name: Migrations - upgrade, drift check, downgrade, re-upgrade
+        run: |
+          python -m alembic upgrade head
+          python -m alembic check
+          python -m alembic downgrade base
+          python -m alembic upgrade head
+      - name: Tests (row locking, JSONB, numeric types on PostgreSQL)
+        run: python -m pytest -W ignore --no-cov
+
+  frontend:
+    name: Frontend lint, typecheck, tests, build, audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests with coverage
+        run: npm run test:coverage
+      - name: Build
+        run: npm run build
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=high
