@@ -74,7 +74,9 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
     finance_required: false,
     trade_in_required: false,
     preferred_visit_date: '',
-    preferred_visit_time: '10:00 AM',
+    // Must match one of the slot options below, otherwise the select shows a
+    // different time from the one that is submitted.
+    preferred_visit_time: '09:00 AM',
     customer_notes: '',
   });
 
@@ -82,15 +84,19 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Pre-fill profile info
+  // Prefill once per user when the wizard opens. Keyed on the id so a refreshed
+  // profile object does not overwrite what the customer has typed.
+  const userId = user?.id;
   useEffect(() => {
     if (user && isOpen) {
       setFormData((prev) => ({
         ...prev,
-        customer_name: user.name || '',
-        customer_email: user.email || '',
+        customer_name: prev.customer_name || user.name || '',
+        customer_email: prev.customer_email || user.email || '',
       }));
     }
-  }, [user, isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, isOpen]);
 
   if (!isOpen) return null;
 

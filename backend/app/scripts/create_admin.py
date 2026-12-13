@@ -17,6 +17,7 @@ import getpass
 import os
 import sys
 
+from pydantic import ValidationError
 from app.core.database import SessionLocal
 from app.models.user import UserRole
 from app.repositories.user_repository import UserRepository
@@ -48,7 +49,14 @@ def main(argv: list[str] | None = None) -> int:
             print("A user with that email already exists; use --promote.", file=sys.stderr)
             return 1
         password = os.environ.get("ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
-        payload = AdminUserCreate(name=args.name, email=args.email, password=password, role=UserRole.ADMIN)
+        try:
+            payload = AdminUserCreate(name=args.name, email=args.email, password=password, role=UserRole.ADMIN)
+        except ValidationError as exc:
+            # Report what is wrong without echoing the submitted values.
+            for error in exc.errors():
+                field = ".".join(str(part) for part in error["loc"])
+                print(f"Invalid {field}: {error['msg']}", file=sys.stderr)
+            return 2
         AuthService(db).create_user_as_admin(payload, email_verified=True)
         print("Administrator created.")
         return 0

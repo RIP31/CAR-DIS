@@ -26,13 +26,12 @@ def test_create_admin_refuses_duplicates(db_session, monkeypatch) -> None:
     assert create_admin.main(["--email", "taken@example.com"]) == 1
 
 
-def test_create_admin_rejects_weak_password(db_session, monkeypatch) -> None:
-    import pytest
-    from pydantic import ValidationError
-
+def test_create_admin_rejects_invalid_input_cleanly(db_session, monkeypatch, capsys) -> None:
     monkeypatch.setenv("ADMIN_PASSWORD", "weak")
-    with pytest.raises(ValidationError):
-        create_admin.main(["--email", "weak@example.com"])
+    assert create_admin.main(["--email", "weak@example.com"]) == 2
+    err = capsys.readouterr().err
+    assert "Invalid password" in err and "weak" not in err.replace("weak@example.com", "")
+    assert db_session.query(User).filter_by(email="weak@example.com").count() == 0
 
 
 def test_promote_existing_user_revokes_old_tokens(client, db_session) -> None:
