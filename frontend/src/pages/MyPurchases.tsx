@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { parseTimeline } from '../utils/timeline';
 import MainLayout from '../layouts/MainLayout';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -75,7 +76,9 @@ const MyPurchases: React.FC = () => {
         return 'bg-amber-50 text-amber-600 border border-amber-200';
       case 'Finance Approval':
         return 'bg-purple-50 text-purple-600 border border-purple-200';
-      case 'Documents Verified':
+      case 'Confirmed':
+        return 'bg-sky-50 text-sky-600 border border-sky-200';
+      case 'Documents Verification':
         return 'bg-teal-50 text-teal-600 border border-teal-200';
       case 'Payment Pending':
         return 'bg-orange-50 text-orange-600 border border-orange-200';
@@ -102,7 +105,9 @@ const MyPurchases: React.FC = () => {
         return <Clock className="h-4 w-4" />;
       case 'Finance Approval':
         return <CreditCard className="h-4 w-4" />;
-      case 'Documents Verified':
+      case 'Confirmed':
+        return <CheckCircle className="h-4 w-4" />;
+      case 'Documents Verification':
         return <FileCheck className="h-4 w-4" />;
       case 'Payment Pending':
         return <Clock className="h-4 w-4" />;
@@ -125,15 +130,6 @@ const MyPurchases: React.FC = () => {
     return ['Payment Received', 'Ready for Delivery', 'Delivered'].includes(status);
   };
 
-  const parseTimeline = (timelineStr?: string) => {
-    if (!timelineStr) return [];
-    try {
-      return JSON.parse(timelineStr);
-    } catch (e) {
-      console.error('Failed to parse timeline JSON', e);
-      return [];
-    }
-  };
 
   return (
     <MainLayout>

@@ -1,4 +1,5 @@
 import uuid
+from datetime import date, timedelta
 from fastapi.testclient import TestClient
 from app.tests.helpers import register_and_login
 from app.models.purchase import PurchaseStatus
@@ -46,7 +47,7 @@ def test_reservation_workflow_integration(client: TestClient, db_session) -> Non
         "date_of_birth": "1990-05-15",
         "finance_required": True,
         "trade_in_required": False,
-        "preferred_visit_date": "2026-07-20",
+        "preferred_visit_date": (date.today() + timedelta(days=14)).isoformat(),
         "preferred_visit_time": "14:00",
         "customer_notes": "Please prepare model with red leather interior."
     }

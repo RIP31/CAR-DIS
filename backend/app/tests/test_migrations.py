@@ -99,3 +99,24 @@ def test_upgrade_preserves_existing_rows(migration_url) -> None:
         assert purchase.govt_id_number == "ID-1234"  # plaintext kept until encrypt_pii runs
         assert conn.execute(text("SELECT COUNT(*) FROM vehicles")).scalar() == 1
     engine.dispose()
+
+    # Typed conversions (read through SQLAlchemy types).
+    from datetime import date, time
+    from decimal import Decimal
+
+    from sqlalchemy.orm import Session
+
+    from app.models.purchase import Purchase
+    from app.models.vehicle import Vehicle
+
+    engine = create_engine(migration_url)
+    with Session(engine) as session:
+        purchase = session.get(Purchase, "p1")
+        assert purchase.preferred_visit_date == date(2026, 7, 20)
+        assert purchase.preferred_visit_time == time(14, 0)
+        assert purchase.expected_delivery_date is None  # 'N/A' -> NULL
+        assert isinstance(purchase.timeline, list)
+        assert purchase.timeline[0]["status"] == "Reservation Submitted"
+        assert purchase.purchase_price == Decimal("65000.50")
+        assert session.get(Vehicle, "v1").price == Decimal("65000.50")
+    engine.dispose()

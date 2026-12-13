@@ -166,12 +166,13 @@ def test_api_purchase_vehicle(client: TestClient, db_session) -> None:
     ).json()
 
     response = client.post(
-        f"/api/vehicles/{created['id']}/purchase",
+        "/api/purchases",
         headers={"Authorization": f"Bearer {user_token}"},
+        json={"vehicle_id": created["id"], "quantity": 1},
     )
 
-    assert response.status_code == 200
-    assert response.json()["quantity"] == 1
+    assert response.status_code == 201
+    assert client.get(f"/api/vehicles/{created['id']}").json()["quantity"] == 1
 
 def test_api_purchase_vehicle_out_of_stock(client: TestClient, db_session) -> None:
     admin_token = register_and_login(client, db_session, email="admin7@example.com", role="ADMIN")
@@ -190,11 +191,12 @@ def test_api_purchase_vehicle_out_of_stock(client: TestClient, db_session) -> No
     ).json()
 
     response = client.post(
-        f"/api/vehicles/{created['id']}/purchase",
+        "/api/purchases",
         headers={"Authorization": f"Bearer {user_token}"},
+        json={"vehicle_id": created["id"], "quantity": 1},
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert response.json()["detail"] == "Vehicle out of stock"
 
 def test_api_restock_vehicle(client: TestClient, db_session) -> None:

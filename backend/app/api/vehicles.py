@@ -107,13 +107,20 @@ def purchase_vehicle(
 @router.post("/{vehicle_id}/restock", response_model=VehicleResponse)
 def restock_vehicle(
     vehicle_id: str,
-    quantity: int = Query(default=1, ge=1),
+    quantity: int = Query(default=1, ge=1, le=1000),
     db: Session = Depends(get_db),
     _current_admin=Depends(get_current_admin),
 ) -> VehicleResponse:
+    from app.services.inventory_service import InventoryService
+
     service = VehicleService(db)
+    _get_vehicle_or_404(service, vehicle_id)
+    try:
+        InventoryService(db).restock(vehicle_id, quantity)  # atomic increment
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     vehicle = _get_vehicle_or_404(service, vehicle_id)
-    vehicle.quantity += quantity
-    db.commit()
     db.refresh(vehicle)
     return VehicleResponse.model_validate(vehicle)

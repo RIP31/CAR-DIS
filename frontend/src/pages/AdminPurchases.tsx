@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { parseTimeline } from '../utils/timeline';
 import MainLayout from '../layouts/MainLayout';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { Purchase, Vehicle, PurchaseStatus } from '../types';
+import { PURCHASE_STATUSES } from '../types';
 import { getCarImage } from '../components/VehicleCard';
 import { 
   ShoppingBag, 
@@ -25,18 +27,8 @@ import {
   Edit2
 } from 'lucide-react';
 
-const STATUS_OPTIONS: PurchaseStatus[] = [
-  'Reservation Submitted',
-  'Dealer Reviewing',
-  'Finance Approval',
-  'Documents Verified',
-  'Payment Pending',
-  'Payment Received',
-  'Ready for Delivery',
-  'Delivered',
-  'Rejected',
-  'Cancelled'
-];
+// All 11 backend stages, in workflow order.
+const STATUS_OPTIONS: readonly PurchaseStatus[] = PURCHASE_STATUSES;
 
 const AdminPurchases: React.FC = () => {
   const { user } = useAuth();
@@ -140,15 +132,6 @@ const AdminPurchases: React.FC = () => {
     return ['Payment Received', 'Ready for Delivery', 'Delivered'].includes(status);
   };
 
-  const parseTimeline = (timelineStr?: string) => {
-    if (!timelineStr) return [];
-    try {
-      return JSON.parse(timelineStr);
-    } catch (e) {
-      console.error('Failed to parse timeline JSON', e);
-      return [];
-    }
-  };
 
   // Filter purchases by search query (customer name, customer email, vehicle name, reservation #, invoice #)
   const filteredPurchases = purchases.filter(p => {

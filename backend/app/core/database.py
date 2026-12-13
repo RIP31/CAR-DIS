@@ -30,7 +30,8 @@ def _uses_transaction_pooler(url: str) -> bool:
     return parsed.port == 6543 or ("pooler.supabase.com" in host and parsed.port != 5432)
 
 
-def build_engine(settings: Settings) -> Engine:
+def engine_options(settings: Settings) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return ``(create_engine kwargs, DBAPI connect_args)`` for the settings."""
     url = settings.database_url
     kwargs: dict[str, Any] = {"future": True, "pool_pre_ping": True}
     connect_args: dict[str, Any] = {}
@@ -55,7 +56,12 @@ def build_engine(settings: Settings) -> Engine:
         kwargs["poolclass"] = NullPool
     elif not url.startswith("sqlite"):
         kwargs.update(pool_size=5, max_overflow=5, pool_recycle=300, pool_timeout=10)
+    return kwargs, connect_args
 
+
+def build_engine(settings: Settings) -> Engine:
+    url = settings.database_url
+    kwargs, connect_args = engine_options(settings)
     engine = create_engine(url, connect_args=connect_args, **kwargs)
 
     if url.startswith("sqlite"):

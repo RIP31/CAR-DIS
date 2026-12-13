@@ -10,7 +10,9 @@ import type { Purchase, PurchaseStatus } from '../types';
 const STATUS_STEPS: { label: string; value: PurchaseStatus }[] = [
   { label: 'Submitted', value: 'Reservation Submitted' },
   { label: 'Reviewing', value: 'Dealer Reviewing' },
-  { label: 'Verified', value: 'Documents Verified' },
+  { label: 'Confirmed', value: 'Confirmed' },
+  { label: 'Documents', value: 'Documents Verification' },
+  { label: 'Finance', value: 'Finance Approval' },
   { label: 'Payment Pending', value: 'Payment Pending' },
   { label: 'Payment Received', value: 'Payment Received' },
   { label: 'Delivering', value: 'Ready for Delivery' },

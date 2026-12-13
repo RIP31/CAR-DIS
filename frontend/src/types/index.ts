@@ -30,17 +30,29 @@ export interface Token {
   token_type: string;
 }
 
-export type PurchaseStatus = 
-  | 'Reservation Submitted'
-  | 'Dealer Reviewing'
-  | 'Finance Approval'
-  | 'Documents Verified'
-  | 'Payment Pending'
-  | 'Payment Received'
-  | 'Ready for Delivery'
-  | 'Delivered'
-  | 'Rejected'
-  | 'Cancelled';
+// The 11 reservation stages, in workflow order (must match the backend enum).
+export const PURCHASE_STATUSES = [
+  'Reservation Submitted',
+  'Dealer Reviewing',
+  'Confirmed',
+  'Documents Verification',
+  'Finance Approval',
+  'Payment Pending',
+  'Payment Received',
+  'Ready for Delivery',
+  'Delivered',
+  'Cancelled',
+  'Rejected',
+] as const;
+
+export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number];
+
+export interface TimelineEntry {
+  status: string;
+  timestamp: string;
+  note?: string | null;
+  actor?: string | null;
+}
 
 export interface Purchase {
   id: string;
@@ -80,7 +92,9 @@ export interface Purchase {
   customer_notes?: string;
   dealer_notes?: string;
   expected_delivery_date?: string;
-  timeline?: string;
+  timeline?: TimelineEntry[] | string;
+  reservation_status?: string;
+  can_cancel?: boolean;
 }
 
 export interface WishlistItem {
