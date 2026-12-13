@@ -24,8 +24,8 @@ class VehicleService:
     def get_vehicle(self, vehicle_id: str) -> Vehicle | None:
         return self.repository.get_vehicle(vehicle_id)
 
-    def get_all_vehicles(self) -> list[Vehicle]:
-        return self.repository.get_all_vehicles()
+    def get_all_vehicles(self, *, offset: int = 0, limit: int | None = None) -> tuple[list[Vehicle], int]:
+        return self.repository.get_all_vehicles(offset=offset, limit=limit)
 
     def update_vehicle(self, vehicle: Vehicle, payload: VehicleUpdate) -> Vehicle:
         return self.repository.update_vehicle(
@@ -45,7 +45,9 @@ class VehicleService:
     def delete_vehicle(self, vehicle: Vehicle) -> None:
         self.repository.delete_vehicle(vehicle)
 
-    def search_vehicles(self, params: VehicleSearchParams) -> list[Vehicle]:
+    def search_vehicles(
+        self, params: VehicleSearchParams, *, offset: int = 0, limit: int | None = None
+    ) -> tuple[list[Vehicle], int]:
         return self.repository.search_vehicles(
             make=params.make,
             model=params.model,
@@ -55,4 +57,6 @@ class VehicleService:
             year=params.year,
             fuel_type=params.fuel_type,
             transmission=params.transmission,
+            offset=offset,
+            limit=limit,
         )

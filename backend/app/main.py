@@ -10,7 +10,7 @@ from app.api.callbacks import router as callbacks_router
 from app.api.notifications import router as notifications_router
 from app.core.database import Base, engine
 from app.core.settings import get_settings
-from app.core.exceptions import http_exception_handler, unhandled_exception_handler
+from app.core.exceptions import register_exception_handlers
 
 settings = get_settings()
 
@@ -30,8 +30,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.add_exception_handler(HTTPException, http_exception_handler)
-app.add_exception_handler(Exception, unhandled_exception_handler)
+register_exception_handlers(app)
 
 app.include_router(auth_router)
 app.include_router(admin_users_router)

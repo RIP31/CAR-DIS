@@ -5,6 +5,7 @@ import tempfile
 # Configure the test environment before any application module is imported.
 _TEST_DB_DIR = tempfile.mkdtemp(prefix="cardis-tests-")
 os.environ["APP_ENV"] = "test"
+os.environ["APP_DEBUG"] = "false"
 os.environ.setdefault("DATABASE_URL", f"sqlite+pysqlite:///{_TEST_DB_DIR}/test.db".replace("\\", "/"))
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-that-is-long-enough-123456"
 os.environ["PII_ENCRYPTION_KEY"] = base64.urlsafe_b64encode(b"t" * 32).decode()

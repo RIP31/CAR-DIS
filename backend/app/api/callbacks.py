@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_admin
+from app.core.pagination import Page, pagination, set_pagination_headers
 from app.schemas.callback import CallbackCreate, CallbackResponse
 from app.services.callback_service import CallbackService
 
@@ -18,8 +19,11 @@ def create_callback(
 
 @router.get("", response_model=list[CallbackResponse])
 def list_callbacks(
+    response: Response,
+    page: Page = Depends(pagination(default_limit=100, max_limit=200)),
     db: Session = Depends(get_db),
     _current_admin=Depends(get_current_admin),
 ) -> list[CallbackResponse]:
-    callbacks = CallbackService(db).get_all_requests()
+    callbacks, total = CallbackService(db).get_all_requests(offset=page.offset, limit=page.limit)
+    set_pagination_headers(response, total=total, page=page)
     return [CallbackResponse.model_validate(cb) for cb in callbacks]

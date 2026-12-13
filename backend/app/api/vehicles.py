@@ -2,18 +2,26 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_admin, get_current_user
+from app.core.dependencies import get_current_admin
+from app.core.pagination import Page, pagination, set_pagination_headers
 from app.models.vehicle import Vehicle
 from app.schemas.vehicle import VehicleCreate, VehicleResponse, VehicleSearchParams, VehicleUpdate
+from app.services.inventory_service import InventoryService
 from app.services.vehicle_service import VehicleService
 
 router = APIRouter(prefix="/api/vehicles", tags=["Vehicles"])
+
+# The catalogue UI filters and pages client-side, so the default window is
+# large; API clients can page with limit/offset and read X-Total-Count.
+vehicle_page = pagination(default_limit=500, max_limit=500)
+
 
 def _get_vehicle_or_404(service: VehicleService, vehicle_id: str) -> Vehicle:
     vehicle = service.get_vehicle(vehicle_id)
     if not vehicle:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
     return vehicle
+
 
 @router.post("", response_model=VehicleResponse, status_code=status.HTTP_201_CREATED)
 def create_vehicle(
@@ -24,19 +32,24 @@ def create_vehicle(
     vehicle = VehicleService(db).create_vehicle(payload)
     return VehicleResponse.model_validate(vehicle)
 
+
 @router.get("/search", response_model=list[VehicleResponse])
 def search_vehicles(
-    make: str | None = Query(default=None),
-    model: str | None = Query(default=None),
-    category: str | None = Query(default=None),
+    response: Response,
+    make: str | None = Query(default=None, max_length=100),
+    model: str | None = Query(default=None, max_length=100),
+    category: str | None = Query(default=None, max_length=100),
     min_price: float | None = Query(default=None, gt=0),
     max_price: float | None = Query(default=None, gt=0),
-    year: int | None = Query(default=None),
-    fuel_type: str | None = Query(default=None),
-    transmission: str | None = Query(default=None),
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    fuel_type: str | None = Query(default=None, max_length=50),
+    transmission: str | None = Query(default=None, max_length=50),
+    page: Page = Depends(vehicle_page),
     db: Session = Depends(get_db),
 ) -> list[VehicleResponse]:
-    vehicles = VehicleService(db).search_vehicles(
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="min_price cannot exceed max_price")
+    vehicles, total = VehicleService(db).search_vehicles(
         VehicleSearchParams(
             make=make,
             model=model,
@@ -46,24 +59,30 @@ def search_vehicles(
             year=year,
             fuel_type=fuel_type,
             transmission=transmission,
-        )
+        ),
+        offset=page.offset,
+        limit=page.limit,
     )
+    set_pagination_headers(response, total=total, page=page)
     return [VehicleResponse.model_validate(vehicle) for vehicle in vehicles]
+
 
 @router.get("", response_model=list[VehicleResponse])
 def list_vehicles(
+    response: Response,
+    page: Page = Depends(vehicle_page),
     db: Session = Depends(get_db),
 ) -> list[VehicleResponse]:
-    vehicles = VehicleService(db).get_all_vehicles()
+    vehicles, total = VehicleService(db).get_all_vehicles(offset=page.offset, limit=page.limit)
+    set_pagination_headers(response, total=total, page=page)
     return [VehicleResponse.model_validate(vehicle) for vehicle in vehicles]
 
+
 @router.get("/{vehicle_id}", response_model=VehicleResponse)
-def get_vehicle(
-    vehicle_id: str,
-    db: Session = Depends(get_db),
-) -> VehicleResponse:
+def get_vehicle(vehicle_id: str, db: Session = Depends(get_db)) -> VehicleResponse:
     vehicle = _get_vehicle_or_404(VehicleService(db), vehicle_id)
     return VehicleResponse.model_validate(vehicle)
+
 
 @router.put("/{vehicle_id}", response_model=VehicleResponse)
 def update_vehicle(
@@ -77,6 +96,7 @@ def update_vehicle(
     updated = service.update_vehicle(vehicle, payload)
     return VehicleResponse.model_validate(updated)
 
+
 @router.delete("/{vehicle_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_vehicle(
     vehicle_id: str,
@@ -88,21 +108,11 @@ def delete_vehicle(
     service.delete_vehicle(vehicle)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-@router.post("/{vehicle_id}/purchase", response_model=VehicleResponse)
-def purchase_vehicle(
-    vehicle_id: str,
-    db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
-) -> VehicleResponse:
-    from app.services.purchase_service import PurchaseService
-    from app.schemas.purchase import PurchaseCreate
-    
-    # Create persistent DB purchase record (handles stock decrement and validations)
-    PurchaseService(db).create_purchase(current_user.id, PurchaseCreate(vehicle_id=vehicle_id, quantity=1))
-    
-    service = VehicleService(db)
-    vehicle = _get_vehicle_or_404(service, vehicle_id)
-    return VehicleResponse.model_validate(vehicle)
+
+# NOTE: the legacy ``POST /api/vehicles/{id}/purchase`` endpoint was removed.
+# It duplicated ``POST /api/purchases`` (the canonical reservation endpoint)
+# and the frontend never used it.
+
 
 @router.post("/{vehicle_id}/restock", response_model=VehicleResponse)
 def restock_vehicle(
@@ -111,8 +121,6 @@ def restock_vehicle(
     db: Session = Depends(get_db),
     _current_admin=Depends(get_current_admin),
 ) -> VehicleResponse:
-    from app.services.inventory_service import InventoryService
-
     service = VehicleService(db)
     _get_vehicle_or_404(service, vehicle_id)
     try:
