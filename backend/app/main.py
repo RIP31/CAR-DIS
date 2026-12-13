@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import admin_router as admin_users_router
 from app.api.auth import router as auth_router
 from app.api.vehicles import router as vehicles_router
 from app.api.purchases import router as purchases_router
@@ -33,6 +34,7 @@ app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 app.include_router(auth_router)
+app.include_router(admin_users_router)
 app.include_router(vehicles_router)
 app.include_router(purchases_router)
 app.include_router(wishlist_router)

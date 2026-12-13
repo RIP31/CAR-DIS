@@ -11,7 +11,6 @@ const Register: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const role = 'USER';
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -28,7 +27,7 @@ const Register: React.FC = () => {
     }
 
     try {
-      await register(name, email, password, role);
+      await register(name, email, password);
       await login(email, password);
       showToast(`Account created! Welcome, ${name}.`, 'success');
       navigate('/');

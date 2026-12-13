@@ -92,7 +92,7 @@ describe('Register Page', () => {
       await submitButton.click();
     });
 
-    expect(mockRegister).toHaveBeenCalledWith('John Doe', 'john@example.com', 'Password123!', 'USER');
+    expect(mockRegister).toHaveBeenCalledWith('John Doe', 'john@example.com', 'Password123!');
     expect(screen.getByText('Home Catalog')).toBeInTheDocument();
   });
 });

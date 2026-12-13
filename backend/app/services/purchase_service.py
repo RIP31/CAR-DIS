@@ -124,9 +124,11 @@ class PurchaseService:
         state = payload.state or "N/A"
         country = payload.country or "N/A"
         postal_code = payload.postal_code or "N/A"
-        govt_id_type = payload.govt_id_type or "N/A"
-        govt_id_number = payload.govt_id_number or "N/A"
-        date_of_birth = payload.date_of_birth or "N/A"
+        # Sensitive identity fields are optional and stored encrypted; never
+        # substitute placeholder strings for them.
+        govt_id_type = payload.govt_id_type or None
+        govt_id_number = payload.govt_id_number or None
+        date_of_birth = payload.date_of_birth or None
         preferred_visit_date = payload.preferred_visit_date or "N/A"
         preferred_visit_time = payload.preferred_visit_time or "N/A"
         finance_required = payload.finance_required if payload.finance_required is not None else False

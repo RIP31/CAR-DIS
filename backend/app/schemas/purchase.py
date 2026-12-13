@@ -1,5 +1,7 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
+
+from app.core.crypto import mask_date_of_birth, mask_value
 from app.models.purchase import PurchaseStatus
 
 class PurchaseCreate(BaseModel):
@@ -79,3 +81,27 @@ class PurchaseResponse(BaseModel):
     expected_delivery_date: str | None = None
     timeline: str | None = None
     reservation_status: str | None = None
+
+    # Sensitive identity fields are always masked in standard responses.
+    # Authorised staff use GET /api/admin/purchases/{id}/identity for full values.
+    @field_serializer("govt_id_number", "driving_license_number")
+    def _mask_identifier(self, value: str | None) -> str | None:
+        return mask_value(value)
+
+    @field_serializer("date_of_birth")
+    def _mask_dob(self, value: str | None) -> str | None:
+        return mask_date_of_birth(value)
+
+
+class PurchaseIdentityResponse(BaseModel):
+    """Unmasked identity data - admin only, every access is audit-logged."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    reservation_number: str | None = None
+    customer_name: str
+    govt_id_type: str | None = None
+    govt_id_number: str | None = None
+    driving_license_number: str | None = None
+    date_of_birth: str | None = None

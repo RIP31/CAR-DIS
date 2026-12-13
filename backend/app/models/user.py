@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
-from sqlalchemy import DateTime, Enum as SAEnum, String
+from sqlalchemy import Boolean, DateTime, Enum as SAEnum, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -25,6 +25,15 @@ class User(Base):
         SAEnum(UserRole, name="user_role", native_enum=False),
         nullable=False,
         default=UserRole.USER,
+        index=True,
+    )
+    # Incremented whenever the role or password changes; tokens carrying an
+    # older version are rejected, which revokes existing sessions.
+    token_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    email_verified: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow

@@ -1,27 +1,13 @@
 import uuid
 from fastapi.testclient import TestClient
+from app.tests.helpers import register_and_login
 from app.models.purchase import PurchaseStatus
 
-def _register_and_login(client: TestClient, *, email: str, role: str = "USER") -> str:
-    client.post(
-        "/api/auth/register",
-        json={
-            "name": email.split("@")[0].title(),
-            "email": email,
-            "password": "Password123!",
-            "role": role,
-        },
-    )
-    response = client.post(
-        "/api/auth/login",
-        json={"email": email, "password": "Password123!"},
-    )
-    return response.json()["access_token"]
 
-def test_reservation_workflow_integration(client: TestClient) -> None:
+def test_reservation_workflow_integration(client: TestClient, db_session) -> None:
     # 1. Register Admin & User
-    admin_token = _register_and_login(client, email="admin_wf@example.com", role="ADMIN")
-    user_token = _register_and_login(client, email="user_wf@example.com", role="USER")
+    admin_token = register_and_login(client, db_session, email="admin_wf@example.com", role="ADMIN")
+    user_token = register_and_login(client, db_session, email="user_wf@example.com", role="USER")
 
     # 2. Create a vehicle
     vehicle = client.post(

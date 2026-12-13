@@ -7,7 +7,7 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string, role?: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -48,8 +48,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await fetchProfile(access_token);
   };
 
-  const register = async (name: string, email: string, password: string, role = 'USER') => {
-    await api.post('/api/auth/register', { name, email, password, role });
+  // Public registration never sends a role: the server always creates USER accounts.
+  const register = async (name: string, email: string, password: string) => {
+    await api.post('/api/auth/register', { name, email, password });
   };
 
   const logout = () => {

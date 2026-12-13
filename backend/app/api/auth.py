@@ -1,20 +1,31 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_admin, get_current_user
-from app.schemas.auth import Token, UserCreate, UserLogin, UserResponse
+from app.core.pagination import Page, pagination, set_pagination_headers
+from app.models.user import User, UserRole
+from app.schemas.auth import AdminUserCreate, RoleUpdate, Token, UserCreate, UserLogin, UserResponse
 from app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
+admin_router = APIRouter(prefix="/api/admin/users", tags=["Admin - Users"])
+
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def register_user(payload: UserCreate, db: Session = Depends(get_db)) -> UserResponse:
+    # Never accept a privileged role from a public request.
+    if payload.role is not None and payload.role != UserRole.USER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Public registration cannot assign privileged roles",
+        )
     try:
         user = AuthService(db).register_user(payload)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return UserResponse.model_validate(user)
+
 
 @router.post("/login", response_model=Token)
 def login_user(payload: UserLogin, db: Session = Depends(get_db)) -> Token:
@@ -23,10 +34,54 @@ def login_user(payload: UserLogin, db: Session = Depends(get_db)) -> Token:
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
+
 @router.get("/me", response_model=UserResponse)
-def read_current_user(current_user=Depends(get_current_user)) -> UserResponse:
+def read_current_user(current_user: User = Depends(get_current_user)) -> UserResponse:
     return UserResponse.model_validate(current_user)
 
+
 @router.get("/admin-only")
-def admin_only(current_admin=Depends(get_current_admin)) -> dict[str, str]:
+def admin_only(current_admin: User = Depends(get_current_admin)) -> dict[str, str]:
     return {"status": "admin access granted"}
+
+
+# --------------------------------------------------------------------------
+# Administrator-only user management
+# --------------------------------------------------------------------------
+@admin_router.get("", response_model=list[UserResponse])
+def list_users(
+    response: Response,
+    search: str | None = None,
+    page: Page = Depends(pagination(default_limit=50, max_limit=200)),
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> list[UserResponse]:
+    users, total = AuthService(db).repository.list_users(
+        offset=page.offset, limit=page.limit, search=search
+    )
+    set_pagination_headers(response, total=total, page=page)
+    return [UserResponse.model_validate(u) for u in users]
+
+
+@admin_router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def create_user(
+    payload: AdminUserCreate,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+) -> UserResponse:
+    try:
+        user = AuthService(db).create_user_as_admin(payload, email_verified=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return UserResponse.model_validate(user)
+
+
+@admin_router.patch("/{user_id}/role", response_model=UserResponse)
+def change_user_role(
+    user_id: str,
+    payload: RoleUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> UserResponse:
+    user = AuthService(db).change_role(actor=admin, user_id=user_id, role=payload.role)
+    return UserResponse.model_validate(user)

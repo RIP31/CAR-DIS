@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from sqlalchemy import DateTime, Enum as SAEnum, Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
+from app.core.crypto import EncryptedString
 from app.core.database import Base
 
 class PurchaseStatus(str, Enum):
@@ -67,9 +68,12 @@ class Purchase(Base):
     country: Mapped[str | None] = mapped_column(String(100), nullable=True)
     postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     govt_id_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    govt_id_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    driving_license_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    date_of_birth: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Encrypted at rest (AES-256-GCM); never returned unmasked in list responses.
+    govt_id_number: Mapped[str | None] = mapped_column(EncryptedString(512), nullable=True)
+    # Encrypted at rest (AES-256-GCM); never returned unmasked in list responses.
+    driving_license_number: Mapped[str | None] = mapped_column(EncryptedString(512), nullable=True)
+    # Encrypted at rest (AES-256-GCM); never returned unmasked in list responses.
+    date_of_birth: Mapped[str | None] = mapped_column(EncryptedString(512), nullable=True)
     preferred_visit_date: Mapped[str | None] = mapped_column(String(100), nullable=True)
     preferred_visit_time: Mapped[str | None] = mapped_column(String(100), nullable=True)
     finance_required: Mapped[bool | None] = mapped_column(nullable=True, default=False)
