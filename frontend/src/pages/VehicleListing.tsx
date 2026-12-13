@@ -12,6 +12,7 @@ import VehicleListItem from '../components/VehicleListItem';
 import FilterDropdown from '../components/FilterDropdown';
 
 import { parseVehicleDescription } from '../utils/vehicleHelper';
+import { logError } from '../utils/logger';
 
 const CATEGORIES = ['SUV', 'Sedan', 'Coupe', 'Sports', 'Convertible', 'Luxury', 'Electric', 'Hatchback', 'Pickup'];
 const FUEL_TYPES = ['Petrol', 'Diesel', 'Hybrid', 'Electric'];
@@ -112,7 +113,7 @@ const VehicleListing: React.FC = () => {
       setVehicles(data);
       setCurrentPage(1);
     } catch (err) {
-      console.error('Failed to load vehicles:', err);
+      logError('Failed to load vehicles', err);
     } finally {
       setLoading(false);
     }

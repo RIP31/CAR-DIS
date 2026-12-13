@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useWishlist } from '../context/WishlistContext';
 import { Car, User as UserIcon, LogOut, Shield, Menu, X, Heart, Bell } from 'lucide-react';
 import api from '../services/api';
+import { logError } from '../utils/logger';
 
 interface DBNotification {
   id: string;
@@ -52,7 +53,7 @@ const Navbar: React.FC = () => {
         setNotifications(response.data);
       }
     } catch (e) {
-      console.error('Failed to load notifications', e);
+      logError('Failed to load notifications', e);
     }
   };
 
@@ -74,7 +75,7 @@ const Navbar: React.FC = () => {
         prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
       );
     } catch (e) {
-      console.error('Failed to mark notification as read', e);
+      logError('Failed to mark notification as read', e);
     }
   };
 

@@ -6,6 +6,11 @@ __pycache__/
 .coverage
 htmlcov/
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
 *.db
 
 # Frontend ignore
@@ -28,3 +33,13 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Local databases and scratch output
+*.sqlite3
+test_db.db
+
+# Test coverage output
+coverage/
+.coverage
+htmlcov/
+lcov.info

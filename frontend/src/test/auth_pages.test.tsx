@@ -15,6 +15,8 @@ vi.mock('../context/AuthContext', () => ({
     loading: false,
     login: mockLogin,
     register: mockRegister,
+    sessionExpired: false,
+    clearSessionExpired: vi.fn(),
   }),
 }));
 
@@ -92,7 +94,7 @@ describe('Register Page', () => {
       await submitButton.click();
     });
 
-    expect(mockRegister).toHaveBeenCalledWith('John Doe', 'john@example.com', 'Password123!', 'USER');
+    expect(mockRegister).toHaveBeenCalledWith('John Doe', 'john@example.com', 'Password123!');
     expect(screen.getByText('Home Catalog')).toBeInTheDocument();
   });
 });

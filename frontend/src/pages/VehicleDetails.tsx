@@ -25,6 +25,8 @@ import {
   Star,
   Sparkles,
 } from 'lucide-react';
+import { logError } from '../utils/logger';
+import { formatPrice } from '../utils/money';
 
 const VehicleDetails: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -76,10 +78,10 @@ const VehicleDetails: React.FC = () => {
             setRecommended(similar);
           }
         } catch (recErr) {
-          console.error('Failed to load recommended vehicles:', recErr);
+          logError('Failed to load recommended vehicles', recErr);
         }
-      } catch (err: any) {
-        console.error('Failed to load vehicle details', err);
+      } catch (err: unknown) {
+        logError('Failed to load vehicle details', err);
         showToast('Vehicle not found', 'error');
         navigate('/vehicles');
       } finally {
@@ -348,7 +350,7 @@ const VehicleDetails: React.FC = () => {
                 )}
                 
                 <p className="text-3xl font-extrabold text-blue-600 font-['Outfit'] pt-1">
-                  ${vehicle.price.toLocaleString()}
+                  {formatPrice(vehicle.price)}
                 </p>
               </div>
 

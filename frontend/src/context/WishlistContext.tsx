@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { useAuth } from './AuthContext';
+import { logError } from '../utils/logger';
 
 interface WishlistContextType {
   wishlistIds: Set<string>;
@@ -25,7 +26,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const response = await api.get<{ id: string }[]>('/api/wishlist');
       setWishlistIds(new Set(response.data.map(item => item.id)));
     } catch (err) {
-      console.error('Failed to fetch wishlist', err);
+      logError('Failed to fetch wishlist', err);
     }
   }, [user]);
 

@@ -29,7 +29,7 @@ def test_vehicle_repository_get_all(db_session: Session):
     repo.create_vehicle(make="Ford", model="Mustang", category="Coupe", price=45000.0, quantity=2)
     repo.create_vehicle(make="Chevy", model="Camaro", category="Coupe", price=42000.0, quantity=1)
 
-    all_vehicles = repo.get_all_vehicles()
+    all_vehicles = repo.get_all_vehicles()[0]
     assert len(all_vehicles) == 2
 
 def test_vehicle_repository_update(db_session: Session):
@@ -70,22 +70,22 @@ def test_vehicle_repository_search(db_session: Session):
     v3 = repo.create_vehicle(make="Honda", model="CR-V", category="SUV", price=31000.0, quantity=5, year=2023, fuel_type="Gasoline")
 
     # Search by make
-    toyotas = repo.search_vehicles(make="Toyota")
+    toyotas = repo.search_vehicles(make="Toyota")[0]
     assert len(toyotas) == 2
     
     # Search by category
-    suvs = repo.search_vehicles(category="SUV")
+    suvs = repo.search_vehicles(category="SUV")[0]
     assert len(suvs) == 2
 
     # Search by price range
-    mid_price = repo.search_vehicles(min_price=30000.0, max_price=33000.0)
+    mid_price = repo.search_vehicles(min_price=30000.0, max_price=33000.0)[0]
     assert len(mid_price) == 2
 
     # Search by year
-    y2024 = repo.search_vehicles(year=2024)
+    y2024 = repo.search_vehicles(year=2024)[0]
     assert len(y2024) == 1
     assert y2024[0].model == "Prius"
 
     # Search by fuel type
-    gas = repo.search_vehicles(fuel_type="Gasoline")
+    gas = repo.search_vehicles(fuel_type="Gasoline")[0]
     assert len(gas) == 2

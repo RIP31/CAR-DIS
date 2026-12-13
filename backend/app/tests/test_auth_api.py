@@ -1,4 +1,6 @@
 from fastapi.testclient import TestClient
+from app.models.user import UserRole
+from app.tests.helpers import create_user
 
 def test_api_register_user(client: TestClient) -> None:
     response = client.post(
@@ -122,16 +124,8 @@ def test_api_admin_endpoint_blocks_user_role(client: TestClient) -> None:
     assert response.status_code == 403
     assert response.json()["detail"] == "Not enough permissions"
 
-def test_api_admin_endpoint_allows_admin_role(client: TestClient) -> None:
-    client.post(
-        "/api/auth/register",
-        json={
-            "name": "Admin",
-            "email": "admin@example.com",
-            "password": "Password123!",
-            "role": "ADMIN",
-        },
-    )
+def test_api_admin_endpoint_allows_admin_role(client: TestClient, db_session) -> None:
+    create_user(db_session, email="admin@example.com", role=UserRole.ADMIN)
     login_response = client.post(
         "/api/auth/login",
         json={"email": "admin@example.com", "password": "Password123!"},

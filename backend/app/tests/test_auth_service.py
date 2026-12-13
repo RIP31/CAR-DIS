@@ -17,7 +17,8 @@ def test_auth_service_register_user(db_session: Session):
     assert user.id is not None
     assert user.name == "Alice Admin"
     assert user.email == "alice@example.com"
-    assert user.role == UserRole.ADMIN
+    # Public registration must never honour a privileged role.
+    assert user.role == UserRole.USER
     assert user.hashed_password != "Password123!"  # Must be hashed
 
 def test_auth_service_register_duplicate_email(db_session: Session):

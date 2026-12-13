@@ -1,23 +1,9 @@
 from fastapi.testclient import TestClient
+from app.tests.helpers import register_and_login
 
-def _register_and_login(client: TestClient, *, email: str, role: str = "USER") -> str:
-    client.post(
-        "/api/auth/register",
-        json={
-            "name": email.split("@")[0].title(),
-            "email": email,
-            "password": "Password123!",
-            "role": role,
-        },
-    )
-    response = client.post(
-        "/api/auth/login",
-        json={"email": email, "password": "Password123!"},
-    )
-    return response.json()["access_token"]
 
-def test_api_create_vehicle(client: TestClient) -> None:
-    token = _register_and_login(client, email="admin@example.com", role="ADMIN")
+def test_api_create_vehicle(client: TestClient, db_session) -> None:
+    token = register_and_login(client, db_session, email="admin@example.com", role="ADMIN")
     response = client.post(
         "/api/vehicles",
         headers={"Authorization": f"Bearer {token}"},
@@ -48,8 +34,8 @@ def test_api_create_vehicle(client: TestClient) -> None:
     assert body["description"] == "Comfortable hybrid sedan"
     assert body["image_url"] == "http://example.com/camry.jpg"
 
-def test_api_create_vehicle_requires_admin(client: TestClient) -> None:
-    token = _register_and_login(client, email="user@example.com", role="USER")
+def test_api_create_vehicle_requires_admin(client: TestClient, db_session) -> None:
+    token = register_and_login(client, db_session, email="user@example.com", role="USER")
     response = client.post(
         "/api/vehicles",
         headers={"Authorization": f"Bearer {token}"},
@@ -65,8 +51,8 @@ def test_api_create_vehicle_requires_admin(client: TestClient) -> None:
     assert response.status_code == 403
     assert response.json()["detail"] == "Not enough permissions"
 
-def test_api_get_vehicle(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin2@example.com", role="ADMIN")
+def test_api_get_vehicle(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin2@example.com", role="ADMIN")
     created = client.post(
         "/api/vehicles",
         headers={"Authorization": f"Bearer {admin_token}"},
@@ -84,8 +70,8 @@ def test_api_get_vehicle(client: TestClient) -> None:
     assert response.json()["id"] == created["id"]
     assert response.json()["model"] == "Civic"
 
-def test_api_list_vehicles(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin3@example.com", role="ADMIN")
+def test_api_list_vehicles(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin3@example.com", role="ADMIN")
     client.post(
         "/api/vehicles",
         headers={"Authorization": f"Bearer {admin_token}"},
@@ -102,8 +88,8 @@ def test_api_list_vehicles(client: TestClient) -> None:
     assert response.status_code == 200
     assert len(response.json()) >= 1
 
-def test_api_update_vehicle(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin4@example.com", role="ADMIN")
+def test_api_update_vehicle(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin4@example.com", role="ADMIN")
     created = client.post(
         "/api/vehicles",
         headers={"Authorization": f"Bearer {admin_token}"},
@@ -139,8 +125,8 @@ def test_api_update_vehicle(client: TestClient) -> None:
     assert body["price"] == 20500
     assert body["quantity"] == 6
 
-def test_api_delete_vehicle(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin5@example.com", role="ADMIN")
+def test_api_delete_vehicle(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin5@example.com", role="ADMIN")
     created = client.post(
         "/api/vehicles",
         headers={"Authorization": f"Bearer {admin_token}"},
@@ -163,9 +149,9 @@ def test_api_delete_vehicle(client: TestClient) -> None:
     get_resp = client.get(f"/api/vehicles/{created['id']}")
     assert get_resp.status_code == 404
 
-def test_api_purchase_vehicle(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin6@example.com", role="ADMIN")
-    user_token = _register_and_login(client, email="buyer@example.com", role="USER")
+def test_api_purchase_vehicle(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin6@example.com", role="ADMIN")
+    user_token = register_and_login(client, db_session, email="buyer@example.com", role="USER")
 
     created = client.post(
         "/api/vehicles",
@@ -180,16 +166,17 @@ def test_api_purchase_vehicle(client: TestClient) -> None:
     ).json()
 
     response = client.post(
-        f"/api/vehicles/{created['id']}/purchase",
+        "/api/purchases",
         headers={"Authorization": f"Bearer {user_token}"},
+        json={"vehicle_id": created["id"], "quantity": 1},
     )
 
-    assert response.status_code == 200
-    assert response.json()["quantity"] == 1
+    assert response.status_code == 201
+    assert client.get(f"/api/vehicles/{created['id']}").json()["quantity"] == 1
 
-def test_api_purchase_vehicle_out_of_stock(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin7@example.com", role="ADMIN")
-    user_token = _register_and_login(client, email="buyer2@example.com", role="USER")
+def test_api_purchase_vehicle_out_of_stock(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin7@example.com", role="ADMIN")
+    user_token = register_and_login(client, db_session, email="buyer2@example.com", role="USER")
 
     created = client.post(
         "/api/vehicles",
@@ -204,15 +191,16 @@ def test_api_purchase_vehicle_out_of_stock(client: TestClient) -> None:
     ).json()
 
     response = client.post(
-        f"/api/vehicles/{created['id']}/purchase",
+        "/api/purchases",
         headers={"Authorization": f"Bearer {user_token}"},
+        json={"vehicle_id": created["id"], "quantity": 1},
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 409
     assert response.json()["detail"] == "Vehicle out of stock"
 
-def test_api_restock_vehicle(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin8@example.com", role="ADMIN")
+def test_api_restock_vehicle(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin8@example.com", role="ADMIN")
     created = client.post(
         "/api/vehicles",
         headers={"Authorization": f"Bearer {admin_token}"},
@@ -233,8 +221,8 @@ def test_api_restock_vehicle(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.json()["quantity"] == 6
 
-def test_api_search_vehicles(client: TestClient) -> None:
-    admin_token = _register_and_login(client, email="admin9@example.com", role="ADMIN")
+def test_api_search_vehicles(client: TestClient, db_session) -> None:
+    admin_token = register_and_login(client, db_session, email="admin9@example.com", role="ADMIN")
     # Create two vehicles
     client.post(
         "/api/vehicles",

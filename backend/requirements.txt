@@ -1,14 +1,18 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-alembic
-pydantic
-python-jose[cryptography]
-passlib[bcrypt]
-pytest
-httpx
-pytest-cov
-python-dotenv
-psycopg[binary]
-email-validator
-bcrypt==4.1.3
+# Production dependencies - pinned to versions tested together.
+# Development/test tooling lives in requirements-dev.txt and is NOT installed on Vercel.
+fastapi==0.139.0
+starlette==1.3.1
+uvicorn[standard]==0.51.0
+pydantic==2.13.4
+email-validator==2.3.0
+SQLAlchemy==2.0.51
+alembic==1.18.5
+psycopg[binary]==3.3.4
+PyJWT==2.15.1
+bcrypt==5.1.0
+cryptography==50.0.0
+python-dotenv==1.2.2
+python-multipart==0.0.34
+redis==8.2.0
+httpx==0.28.1
+sentry-sdk==3.1.0

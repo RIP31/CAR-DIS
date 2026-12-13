@@ -21,7 +21,7 @@ class CallbackRequest(Base):
         ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utcnow
+        DateTime(timezone=True), nullable=False, default=utcnow, index=True
     )
 
     vehicle = relationship("Vehicle")

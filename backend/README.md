@@ -1,62 +1,58 @@
-# Car Dealership Inventory System - Backend
+# CAR-DIS backend
 
-## Stack
+FastAPI + SQLAlchemy 2.0 + Alembic, deployed as a Vercel Python function.
+Full documentation lives in [`../docs`](../docs):
 
-- FastAPI
-- PostgreSQL (Supabase cloud) + SQLAlchemy 2.0
-- Alembic
-- Pydantic v2
-- Pytest + HTTPX
-- JWT auth (python-jose + passlib)
+- [API reference](../docs/API.md)
+- [Environment variables](../docs/ENVIRONMENT_VARIABLES.md)
+- [Database migrations](../docs/DATABASE_MIGRATIONS.md)
+- [Deployment](../docs/DEPLOYMENT.md)
+- [Security](../docs/SECURITY.md)
 
-## Setup
+## Local setup
 
-1. Create virtual environment:
-   - `python -m venv .venv`
-   - `.venv\Scripts\activate` (Windows) or `source .venv/bin/activate` (macOS/Linux)
-2. Install dependencies:
-   - `pip install -r requirements.txt`
-3. Copy env file:
-   - `copy .env.example .env`
-4. Run app:
-   - `python -m uvicorn app.main:app --reload`
-5. Run tests:
-   - `python -m pytest` or `.venv\Scripts\pytest`
-6. Create migration:
-   - `python -m alembic revision --autogenerate -m "migration name"`
-7. Apply migrations:
-   - `python -m alembic upgrade head`
+```powershell
+python -m venv .venv
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+copy .env.example .env            # placeholders only; generate the keys it describes
+python -m alembic upgrade head
+python -m app.scripts.create_admin --email you@example.com --name "Admin"
+python -m uvicorn app.main:app --reload --port 8000
+```
 
-## API Endpoints
+Interactive docs: http://localhost:8000/docs (development only).
 
-### Authentication
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login & token generation
-- `GET /api/auth/me` - Get current authenticated user details
+## Layout
 
-### Vehicles & Inventory
-- `GET /api/vehicles` - List all vehicles
-- `GET /api/vehicles/search` - Search and filter vehicles (make, model, year, category, price, fuel, transmission)
-- `GET /api/vehicles/{vehicle_id}` - View vehicle details
-- `POST /api/vehicles` - Create new vehicle (Admin only)
-- `PUT /api/vehicles/{vehicle_id}` - Update vehicle details (Admin only)
-- `DELETE /api/vehicles/{vehicle_id}` - Delete vehicle (Admin only)
-- `POST /api/vehicles/{vehicle_id}/restock` - Add stock to vehicle (Admin only)
+```
+app/
+  api/            HTTP routes (thin: validation, auth, status codes)
+  core/           settings, database, security, crypto, rate limiting,
+                  sessions/CSRF, logging, middleware, error handlers
+  domain/         reservation state machine
+  models/         SQLAlchemy models
+  repositories/   queries
+  schemas/        Pydantic request/response models
+  services/       business logic (inventory, reservations, accounts, email, storage)
+  scripts/        create_admin, encrypt_pii (run manually)
+  tests/          pytest suite
+alembic/          migrations (the only way the schema changes)
+```
 
-### Purchase & Reservations
-- `POST /api/purchases` - Securely reserve vehicle stock and log transaction
-- `GET /api/purchases/my-purchases` - Fetch purchase history of current user
-- `GET /api/purchases/{purchase_id}` - Fetch single purchase details
-- `GET /api/admin/purchases` - View global transactional database (Admin only)
-- `PATCH /api/admin/purchases/{purchase_id}/status` - Transition purchase order state (Admin only)
+## Tests
 
-### Wishlist System
-- `GET /api/wishlist` - View user's wishlist
-- `POST /api/wishlist/{vehicle_id}` - Toggle wishlisted vehicle status
+```powershell
+python -m pytest                    # SQLite, with coverage
+python -m alembic check             # model/migration drift
+python -m pip_audit -r requirements.txt
+```
 
-### Lead Callback Management
-- `POST /api/callbacks` - Submit callback request
+To run against PostgreSQL, set `DATABASE_URL` and `TEST_MIGRATION_DATABASE_URL`
+to two empty PostgreSQL databases first.
 
-Swagger docs:
-- `http://localhost:8000/docs`
-- `http://localhost:8000/redoc`
+## Dependencies
+
+`requirements.txt` holds the pinned production dependencies installed by
+Vercel; `requirements-dev.txt` adds test and audit tools. Update both
+together and run the full test suite.

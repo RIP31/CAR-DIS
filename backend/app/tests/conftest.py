@@ -1,55 +1,69 @@
+import base64
 import os
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+import tempfile
 
-# Configure test database URL before importing app modules
-os.environ["DATABASE_URL"] = "sqlite+pysqlite:///./test_db.db"
+# Configure the test environment before any application module is imported.
+_TEST_DB_DIR = tempfile.mkdtemp(prefix="cardis-tests-")
+os.environ["APP_ENV"] = "test"
+os.environ["APP_DEBUG"] = "false"
+os.environ.setdefault("DATABASE_URL", f"sqlite+pysqlite:///{_TEST_DB_DIR}/test.db".replace("\\", "/"))
+os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-that-is-long-enough-123456"
+os.environ["PII_ENCRYPTION_KEY"] = base64.urlsafe_b64encode(b"t" * 32).decode()
+os.environ["RATE_LIMIT_ENABLED"] = "false"
+os.environ["RATE_LIMIT_BACKEND"] = "memory"
+os.environ.pop("REDIS_URL", None)
+os.environ["EMAIL_PROVIDER"] = "outbox"
+os.environ.pop("RESEND_API_KEY", None)
+os.environ["REQUIRE_EMAIL_VERIFICATION"] = "false"
+os.environ["AUTO_CREATE_SCHEMA"] = "false"
 
-from app.core.database import Base, get_db
-from app.main import app
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
-@pytest.fixture(scope="session", autouse=True)
-def test_database():
-    engine = create_engine(
-        os.environ["DATABASE_URL"], connect_args={"check_same_thread": False}
-    )
+import app.models  # noqa: E402,F401
+from app.core.database import Base, engine, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.tests.helpers import register_and_login  # noqa: E402
+TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+@pytest.fixture(autouse=True)
+def _clean_database():
+    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
-    Base.metadata.drop_all(bind=engine)
-    engine.dispose()
-    if os.path.exists("test_db.db"):
-        try:
-            os.remove("test_db.db")
-        except PermissionError:
-            pass
+
 
 @pytest.fixture
 def db_session():
-    engine = create_engine(
-        os.environ["DATABASE_URL"], connect_args={"check_same_thread": False}
-    )
-    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     db = TestingSessionLocal()
     try:
         yield db
     finally:
         db.close()
-        # Drop and recreate tables to guarantee clean state between tests
-        Base.metadata.drop_all(bind=engine)
-        Base.metadata.create_all(bind=engine)
-        engine.dispose()
+
 
 @pytest.fixture
 def client(db_session):
     def override_get_db():
         try:
             yield db_session
-        finally:
-            pass
+        except Exception:
+            db_session.rollback()
+            raise
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def admin_token(client, db_session) -> str:
+    return register_and_login(client, db_session, email="root-admin@example.com", role="ADMIN")
+
+
+@pytest.fixture
+def user_token(client, db_session) -> str:
+    return register_and_login(client, db_session, email="customer@example.com", role="USER")

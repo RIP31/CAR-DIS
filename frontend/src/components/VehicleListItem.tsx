@@ -17,10 +17,11 @@ import type { Vehicle, Purchase } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useWishlist } from '../context/WishlistContext';
-import api from '../services/api';
+import api, { getErrorMessage } from '../services/api';
 import { parseVehicleDescription } from '../utils/vehicleHelper';
 import { getCarImage } from './VehicleCard';
 import ConfirmationModal from './ConfirmationModal';
+import { formatPrice } from '../utils/money';
 
 interface VehicleListItemProps {
   vehicle: Vehicle;
@@ -49,8 +50,8 @@ const VehicleListItem: React.FC<VehicleListItemProps> = ({ vehicle, onUpdate, on
       setWishlistLoading(true);
       await toggleWishlist(vehicle.id);
       await refreshWishlist();
-    } catch (err: any) {
-      showToast(err.response?.data?.detail || 'Wishlist update failed.', 'error');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Wishlist update failed.'), 'error');
     } finally {
       setWishlistLoading(false);
     }
@@ -84,15 +85,15 @@ const VehicleListItem: React.FC<VehicleListItemProps> = ({ vehicle, onUpdate, on
         vehicle_id: vehicle.id,
         quantity: 1,
       });
-      showToast(`Successfully purchased ${vehicle.make} ${vehicle.model}!`, 'success');
+      showToast(`Reservation submitted for ${vehicle.make} ${vehicle.model}. Track it under My Reservations.`, 'success');
 
       // Fetch updated vehicle object to update stock count in catalog UI
       const updatedVehicleRes = await api.get<Vehicle>(`/api/vehicles/${vehicle.id}`);
       if (onUpdate) {
         onUpdate(updatedVehicleRes.data);
       }
-    } catch (err: any) {
-      const errorMsg = err.response?.data?.detail || 'Purchase failed. Please try again.';
+    } catch (err: unknown) {
+      const errorMsg = getErrorMessage(err, 'Purchase failed. Please try again.');
       showToast(errorMsg, 'error');
     } finally {
       setPurchaseLoading(false);
@@ -109,8 +110,8 @@ const VehicleListItem: React.FC<VehicleListItemProps> = ({ vehicle, onUpdate, on
       if (onUpdate) {
         onUpdate(response.data);
       }
-    } catch (err: any) {
-      showToast('Restock failed.', 'error');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Restock failed.'), 'error');
     }
   };
 
@@ -126,8 +127,8 @@ const VehicleListItem: React.FC<VehicleListItemProps> = ({ vehicle, onUpdate, on
       if (onDelete) {
         onDelete(vehicle.id);
       }
-    } catch (err) {
-      showToast('Failed to delete vehicle.', 'error');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Failed to delete vehicle.'), 'error');
     }
   };
 
@@ -254,7 +255,7 @@ const VehicleListItem: React.FC<VehicleListItemProps> = ({ vehicle, onUpdate, on
         <div className="space-y-1">
           <span className="text-[9px] text-slate-400 block font-bold uppercase tracking-wider">Direct price</span>
           <span className="text-2xl font-extrabold text-slate-900 font-['Outfit'] block leading-none">
-            ${vehicle.price.toLocaleString()}
+            {formatPrice(vehicle.price)}
           </span>
           <span className="block mt-1">
             {isOutOfStock ? (

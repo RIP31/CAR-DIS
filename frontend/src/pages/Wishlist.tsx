@@ -7,6 +7,7 @@ import api from '../services/api';
 import type { Vehicle } from '../types';
 import { Heart, ArrowRight, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { logError } from '../utils/logger';
 
 const Wishlist: React.FC = () => {
   const { user } = useAuth();
@@ -25,7 +26,7 @@ const Wishlist: React.FC = () => {
         const response = await api.get<Vehicle[]>('/api/wishlist');
         setVehicles(response.data);
       } catch (err) {
-        console.error('Failed to fetch vehicles', err);
+        logError('Failed to fetch vehicles', err);
       } finally {
         setLoading(false);
       }

@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.models.callback import CallbackRequest
 
@@ -27,6 +27,12 @@ class CallbackRepository:
         self.db.refresh(callback)
         return callback
 
-    def get_all_requests(self) -> list[CallbackRequest]:
-        statement = select(CallbackRequest).order_by(CallbackRequest.created_at.desc())
-        return list(self.db.execute(statement).scalars().all())
+    def get_all_requests(self, *, offset: int = 0, limit: int = 100) -> tuple[list[CallbackRequest], int]:
+        total = self.db.execute(select(func.count()).select_from(CallbackRequest)).scalar_one()
+        statement = (
+            select(CallbackRequest)
+            .order_by(CallbackRequest.created_at.desc(), CallbackRequest.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(self.db.execute(statement).scalars().all()), total

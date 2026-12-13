@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Phone, Clock, Mail, Send, Loader2 } from 'lucide-react';
-import api from '../services/api';
+import api, { getErrorMessage } from '../services/api';
 import { useToast } from '../context/ToastContext';
 
 const CONTACT = {
@@ -29,8 +29,8 @@ const CallbackForm: React.FC = () => {
       await api.post('/api/callbacks', form);
       showToast('Callback request submitted successfully! We will contact you soon.', 'success');
       setForm({ name: '', phone: '', preferred_time: '', message: '' });
-    } catch (err: any) {
-      showToast(err.response?.data?.detail || 'Failed to submit callback request.', 'error');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Failed to submit callback request.'), 'error');
     } finally {
       setLoading(false);
     }

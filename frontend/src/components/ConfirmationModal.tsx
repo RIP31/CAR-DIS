@@ -4,6 +4,7 @@ import { X, ShoppingBag, AlertTriangle } from 'lucide-react';
 import type { Vehicle } from '../types';
 import { getCarImage } from './VehicleCard';
 import { parseVehicleDescription } from '../utils/vehicleHelper';
+import { formatPrice } from '../utils/money';
 
 interface ConfirmationModalProps {
   vehicle: Vehicle;
@@ -72,7 +73,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             <div className="flex justify-between items-center">
               <span className="text-slate-500 font-medium">Unit Price</span>
               <span className="font-bold text-slate-900 font-['Outfit']">
-                ${vehicle.price.toLocaleString()}
+                {formatPrice(vehicle.price)}
               </span>
             </div>
             <div className="flex justify-between items-center">
@@ -86,7 +87,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             <div className="border-t border-slate-200 pt-2.5 flex justify-between items-center">
               <span className="font-bold text-slate-700">Total Amount</span>
               <span className="text-lg sm:text-xl font-extrabold text-blue-600 font-['Outfit']">
-                ${vehicle.price.toLocaleString()}
+                {formatPrice(vehicle.price)}
               </span>
             </div>
           </div>

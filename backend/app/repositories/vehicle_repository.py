@@ -1,6 +1,11 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.models.vehicle import Vehicle
+
+def _like(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
 
 class VehicleRepository:
     def __init__(self, db: Session) -> None:
@@ -40,9 +45,15 @@ class VehicleRepository:
     def get_vehicle(self, vehicle_id: str) -> Vehicle | None:
         return self.db.get(Vehicle, vehicle_id)
 
-    def get_all_vehicles(self) -> list[Vehicle]:
-        statement = select(Vehicle).order_by(Vehicle.created_at.desc())
-        return list(self.db.execute(statement).scalars().all())
+    def _page(self, statement, offset: int, limit: int | None) -> tuple[list[Vehicle], int]:
+        total = self.db.execute(select(func.count()).select_from(statement.order_by(None).subquery())).scalar_one()
+        statement = statement.order_by(Vehicle.created_at.desc(), Vehicle.id).offset(offset)
+        if limit is not None:
+            statement = statement.limit(limit)
+        return list(self.db.execute(statement).scalars().all()), total
+
+    def get_all_vehicles(self, *, offset: int = 0, limit: int | None = None) -> tuple[list[Vehicle], int]:
+        return self._page(select(Vehicle), offset, limit)
 
     def update_vehicle(
         self,
@@ -88,14 +99,16 @@ class VehicleRepository:
         year: int | None = None,
         fuel_type: str | None = None,
         transmission: str | None = None,
-    ) -> list[Vehicle]:
+        offset: int = 0,
+        limit: int | None = None,
+    ) -> tuple[list[Vehicle], int]:
         statement = select(Vehicle)
         if make:
-            statement = statement.where(Vehicle.make.ilike(f"%{make}%"))
+            statement = statement.where(Vehicle.make.ilike(_like(make), escape="\\"))
         if model:
-            statement = statement.where(Vehicle.model.ilike(f"%{model}%"))
+            statement = statement.where(Vehicle.model.ilike(_like(model), escape="\\"))
         if category:
-            statement = statement.where(Vehicle.category.ilike(f"%{category}%"))
+            statement = statement.where(Vehicle.category.ilike(_like(category), escape="\\"))
         if min_price is not None:
             statement = statement.where(Vehicle.price >= min_price)
         if max_price is not None:
@@ -103,8 +116,7 @@ class VehicleRepository:
         if year is not None:
             statement = statement.where(Vehicle.year == year)
         if fuel_type:
-            statement = statement.where(Vehicle.fuel_type.ilike(f"%{fuel_type}%"))
+            statement = statement.where(Vehicle.fuel_type.ilike(_like(fuel_type), escape="\\"))
         if transmission:
-            statement = statement.where(Vehicle.transmission.ilike(f"%{transmission}%"))
-        statement = statement.order_by(Vehicle.created_at.desc())
-        return list(self.db.execute(statement).scalars().all())
+            statement = statement.where(Vehicle.transmission.ilike(_like(transmission), escape="\\"))
+        return self._page(statement, offset, limit)

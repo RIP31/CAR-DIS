@@ -5,6 +5,7 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  email_verified?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -30,17 +31,29 @@ export interface Token {
   token_type: string;
 }
 
-export type PurchaseStatus = 
-  | 'Reservation Submitted'
-  | 'Dealer Reviewing'
-  | 'Finance Approval'
-  | 'Documents Verified'
-  | 'Payment Pending'
-  | 'Payment Received'
-  | 'Ready for Delivery'
-  | 'Delivered'
-  | 'Rejected'
-  | 'Cancelled';
+// The 11 reservation stages, in workflow order (must match the backend enum).
+export const PURCHASE_STATUSES = [
+  'Reservation Submitted',
+  'Dealer Reviewing',
+  'Confirmed',
+  'Documents Verification',
+  'Finance Approval',
+  'Payment Pending',
+  'Payment Received',
+  'Ready for Delivery',
+  'Delivered',
+  'Cancelled',
+  'Rejected',
+] as const;
+
+export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number];
+
+export interface TimelineEntry {
+  status: string;
+  timestamp: string;
+  note?: string | null;
+  actor?: string | null;
+}
 
 export interface Purchase {
   id: string;
@@ -70,9 +83,11 @@ export interface Purchase {
   country: string;
   postal_code: string;
   govt_id_type: string;
-  govt_id_number: string;
-  driving_license_number?: string;
-  date_of_birth: string;
+  /** Masked by the API (e.g. "****1234"); full values need the audited admin endpoint. */
+  govt_id_number: string | null;
+  driving_license_number?: string | null;
+  /** Masked by the API as YYYY-**-**. */
+  date_of_birth: string | null;
   finance_required: boolean;
   trade_in_required: boolean;
   preferred_visit_date: string;
@@ -80,7 +95,9 @@ export interface Purchase {
   customer_notes?: string;
   dealer_notes?: string;
   expected_delivery_date?: string;
-  timeline?: string;
+  timeline?: TimelineEntry[] | string;
+  reservation_status?: string;
+  can_cancel?: boolean;
 }
 
 export interface WishlistItem {
@@ -98,4 +115,19 @@ export interface CallbackRequest {
   message: string | null;
   vehicle_id: string | null;
   created_at: string;
+}
+
+export interface PurchaseIdentity {
+  id: string;
+  reservation_number: string | null;
+  customer_name: string;
+  govt_id_type: string | null;
+  govt_id_number: string | null;
+  driving_license_number: string | null;
+  date_of_birth: string | null;
+}
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
 }

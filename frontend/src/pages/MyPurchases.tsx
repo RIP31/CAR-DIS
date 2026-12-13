@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { parseTimeline } from '../utils/timeline';
 import MainLayout from '../layouts/MainLayout';
-import api from '../services/api';
+import api, { getErrorMessage } from '../services/api';
+import Pagination from '../components/Pagination';
+import { readTotalCount } from '../utils/pagination';
+import { formatMoney, formatPrice } from '../utils/money';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import type { Purchase, Vehicle } from '../types';
@@ -24,32 +28,50 @@ import {
   Lock,
   History,
   ClipboardList,
-  Sliders
+  Sliders,
+  Ban
 } from 'lucide-react';
+import { logError } from '../utils/logger';
 
 const MyPurchases: React.FC = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
 
+  const PAGE_SIZE = 10;
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+
+  // Cancellation state
+  const [cancelTarget, setCancelTarget] = useState<Purchase | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
   
   // Details Modal State
   const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
 
-  const fetchHistory = async () => {
+  const fetchHistory = async (targetPage: number) => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const [purchasesRes, vehiclesRes] = await Promise.all([
-        api.get<Purchase[]>('/api/purchases/my-purchases'),
-        api.get<Vehicle[]>('/api/vehicles')
+        api.get<Purchase[]>('/api/purchases/my-purchases', {
+          params: { limit: PAGE_SIZE, offset: (targetPage - 1) * PAGE_SIZE },
+        }),
+        vehicles.length ? Promise.resolve({ data: vehicles }) : api.get<Vehicle[]>('/api/vehicles'),
       ]);
       setPurchases(purchasesRes.data);
+      setTotal(readTotalCount(purchasesRes.headers, purchasesRes.data.length));
       setVehicles(vehiclesRes.data);
     } catch (err) {
-      console.error('Failed to load purchases history', err);
-      showToast('Failed to load reservation history.', 'error');
+      logError('Failed to load purchases history', err);
+      const message = getErrorMessage(err, 'Failed to load reservation history.');
+      setLoadError(message);
+      showToast(message, 'error');
     } finally {
       setLoading(false);
     }
@@ -57,9 +79,34 @@ const MyPurchases: React.FC = () => {
 
   useEffect(() => {
     if (user) {
-      fetchHistory();
+      fetchHistory(page);
     }
-  }, [user]);
+    // Keyed on the user id: a refreshed profile object must not refetch and drop local updates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, page]);
+
+  const replacePurchase = (updated: Purchase) => {
+    setPurchases((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedPurchase((prev) => (prev && prev.id === updated.id ? updated : prev));
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      const response = await api.post<Purchase>(`/api/purchases/${cancelTarget.id}/cancel`, {
+        reason: cancelReason.trim() || null,
+      });
+      replacePurchase(response.data);
+      showToast('Reservation cancelled. The vehicle has been released.', 'success');
+      setCancelTarget(null);
+      setCancelReason('');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Could not cancel this reservation.'), 'error');
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const handleOpenDetails = (purchase: Purchase) => {
     const match = vehicles.find(v => v.id === purchase.vehicle_id) || null;
@@ -75,7 +122,9 @@ const MyPurchases: React.FC = () => {
         return 'bg-amber-50 text-amber-600 border border-amber-200';
       case 'Finance Approval':
         return 'bg-purple-50 text-purple-600 border border-purple-200';
-      case 'Documents Verified':
+      case 'Confirmed':
+        return 'bg-sky-50 text-sky-600 border border-sky-200';
+      case 'Documents Verification':
         return 'bg-teal-50 text-teal-600 border border-teal-200';
       case 'Payment Pending':
         return 'bg-orange-50 text-orange-600 border border-orange-200';
@@ -102,7 +151,9 @@ const MyPurchases: React.FC = () => {
         return <Clock className="h-4 w-4" />;
       case 'Finance Approval':
         return <CreditCard className="h-4 w-4" />;
-      case 'Documents Verified':
+      case 'Confirmed':
+        return <CheckCircle className="h-4 w-4" />;
+      case 'Documents Verification':
         return <FileCheck className="h-4 w-4" />;
       case 'Payment Pending':
         return <Clock className="h-4 w-4" />;
@@ -125,15 +176,6 @@ const MyPurchases: React.FC = () => {
     return ['Payment Received', 'Ready for Delivery', 'Delivered'].includes(status);
   };
 
-  const parseTimeline = (timelineStr?: string) => {
-    if (!timelineStr) return [];
-    try {
-      return JSON.parse(timelineStr);
-    } catch (e) {
-      console.error('Failed to parse timeline JSON', e);
-      return [];
-    }
-  };
 
   return (
     <MainLayout>
@@ -156,6 +198,17 @@ const MyPurchases: React.FC = () => {
         {loading ? (
           <div className="flex items-center justify-center py-24">
             <Loader2 className="h-8 w-8 text-blue-600 animate-spin" />
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="text-center py-16 bg-white rounded-3xl border border-rose-100 space-y-4 shadow-sm max-w-lg mx-auto">
+            <XCircle className="h-12 w-12 text-rose-300 mx-auto" />
+            <p className="text-sm text-slate-600 px-6">{loadError}</p>
+            <button
+              onClick={() => fetchHistory(page)}
+              className="inline-flex bg-slate-900 hover:bg-slate-800 text-white px-6 py-3 rounded-full font-bold text-xs uppercase tracking-wider cursor-pointer border-none"
+            >
+              Try again
+            </button>
           </div>
         ) : purchases.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-3xl border border-slate-200 space-y-5 shadow-sm max-w-lg mx-auto">
@@ -219,7 +272,7 @@ const MyPurchases: React.FC = () => {
 
                       <div className="text-left sm:text-right shrink-0">
                         <p className="text-lg font-extrabold text-blue-600 font-['Outfit']">
-                          ${purchase.purchase_price.toLocaleString()}
+                          {formatMoney(purchase.purchase_price)}
                         </p>
                         <p className="text-[10px] text-slate-400 font-semibold flex items-center gap-1 mt-0.5 justify-start sm:justify-end">
                           <Calendar className="h-3 w-3" />
@@ -265,6 +318,15 @@ const MyPurchases: React.FC = () => {
                       <Eye className="h-4 w-4" />
                       Details
                     </button>
+                    {purchase.can_cancel && (
+                      <button
+                        onClick={() => setCancelTarget(purchase)}
+                        className="flex-1 md:w-full py-2.5 px-4 bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Ban className="h-4 w-4" />
+                        Cancel
+                      </button>
+                    )}
                     {invoiceEnabled ? (
                       <Link
                         to={`/invoice/${purchase.id}`}
@@ -287,6 +349,49 @@ const MyPurchases: React.FC = () => {
                 </div>
               );
             })}
+            <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={loading} />
+          </div>
+        )}
+
+        {/* Cancel Reservation Dialog */}
+        {cancelTarget && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => !cancelling && setCancelTarget(null)} />
+            <div className="relative bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-fade-in-up">
+              <h3 id="cancel-title" className="text-lg font-bold text-slate-900">Cancel reservation?</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {cancelTarget.manufacturer} {cancelTarget.model} ({cancelTarget.reservation_number}). The vehicle will be released
+                back to inventory. This cannot be undone from your account.
+              </p>
+              <label htmlFor="cancel-reason" className="block text-xs font-bold text-slate-600 uppercase tracking-wider">
+                Reason <span className="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <textarea
+                id="cancel-reason"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                maxLength={500}
+                rows={3}
+                className="w-full p-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
+              <div className="flex gap-3 justify-end">
+                <button
+                  onClick={() => setCancelTarget(null)}
+                  disabled={cancelling}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600 cursor-pointer bg-white"
+                >
+                  Keep reservation
+                </button>
+                <button
+                  onClick={handleConfirmCancel}
+                  disabled={cancelling}
+                  className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider cursor-pointer border-none disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  {cancelling && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Cancel reservation
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -372,7 +477,7 @@ const MyPurchases: React.FC = () => {
                         )}
                         <div className="flex justify-between">
                           <span className="text-slate-500 font-normal">Booking Value</span>
-                          <span className="text-blue-600 font-bold">${selectedPurchase.purchase_price.toLocaleString()}</span>
+                          <span className="text-blue-600 font-bold">{formatPrice(selectedPurchase.purchase_price)}</span>
                         </div>
                       </div>
                     </div>
@@ -443,11 +548,11 @@ const MyPurchases: React.FC = () => {
                         </div>
                         <div>
                           <p className="text-slate-400 font-normal">Identity Verified</p>
-                          <p className="mt-0.5">{selectedPurchase.govt_id_type} ({selectedPurchase.govt_id_number})</p>
+                          <p className="mt-0.5">{selectedPurchase.govt_id_type} ({selectedPurchase.govt_id_number || 'Not provided'})</p>
                         </div>
                         <div>
                           <p className="text-slate-400 font-normal">Date of Birth</p>
-                          <p className="mt-0.5">{selectedPurchase.date_of_birth}</p>
+                          <p className="mt-0.5">{selectedPurchase.date_of_birth || 'Not provided'}</p>
                         </div>
                       </div>
                     </div>

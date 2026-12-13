@@ -46,12 +46,12 @@ def test_vehicle_service_workflow(db_session: Session):
 
     # 4. Search
     search_params = VehicleSearchParams(make="Toyota", category="Sedan")
-    search_results = service.search_vehicles(search_params)
+    search_results = service.search_vehicles(search_params)[0]
     assert len(search_results) == 1
     assert search_results[0].model == "Camry XSE"
 
     # 5. List All
-    all_vehicles = service.get_all_vehicles()
+    all_vehicles = service.get_all_vehicles()[0]
     assert len(all_vehicles) == 1
 
     # 6. Delete

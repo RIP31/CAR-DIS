@@ -15,6 +15,8 @@ import {
   Layers,
   Car,
 } from 'lucide-react';
+import { logError } from '../utils/logger';
+import { formatPrice, sumMoney } from '../utils/money';
 
 const AdminDashboard: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -28,7 +30,7 @@ const AdminDashboard: React.FC = () => {
       const response = await api.get<Vehicle[]>('/api/vehicles');
       setVehicles(response.data);
     } catch (err) {
-      console.error('Failed to load dashboard metrics', err);
+      logError('Failed to load dashboard metrics', err);
       showToast('Failed to load inventory', 'error');
     } finally {
       setLoading(false);
@@ -81,7 +83,7 @@ const AdminDashboard: React.FC = () => {
       v.category.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const totalFleetValuation = vehicles.reduce((acc, curr) => acc + curr.price * curr.quantity, 0);
+  const totalFleetValuation = sumMoney(vehicles.map((v) => v.price * v.quantity));
   const totalPhysicalStock = vehicles.reduce((acc, curr) => acc + curr.quantity, 0);
   const outOfStockModels = vehicles.filter((v) => v.quantity <= 0).length;
 
@@ -122,7 +124,7 @@ const AdminDashboard: React.FC = () => {
                 <div className="space-y-1">
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Total Valuation</span>
                   <span className="text-2xl font-extrabold text-slate-900 block font-['Outfit']">
-                    ${totalFleetValuation.toLocaleString()}
+                    {formatPrice(totalFleetValuation)}
                   </span>
                 </div>
                 <div className="p-3 bg-blue-50 rounded-xl text-blue-600 border border-blue-100">
@@ -207,7 +209,7 @@ const AdminDashboard: React.FC = () => {
                             <span>{vehicle.fuel_type}</span> • <span>{vehicle.transmission}</span>
                           </td>
                           <td className="py-4 px-6 font-['Outfit'] text-slate-900 font-bold">
-                            ${vehicle.price.toLocaleString()}
+                            {formatPrice(vehicle.price)}
                           </td>
                           <td className="py-4 px-6">
                             <div className="flex items-center gap-1.5">

@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { LogIn, Mail, Lock, AlertCircle, Car, ArrowLeft } from 'lucide-react';
+import { getErrorMessage } from '../services/api';
 
 const Login: React.FC = () => {
-  const { login } = useAuth();
+  const { login, sessionExpired, clearSessionExpired } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const routeState = (location.state || {}) as { from?: string; expired?: boolean };
+  // Only allow same-site relative redirects (never an absolute URL).
+  const redirectTo = routeState.from && routeState.from.startsWith('/') && !routeState.from.startsWith('//') ? routeState.from : '/';
+  const showExpired = sessionExpired || routeState.expired;
   const { showToast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,10 +25,11 @@ const Login: React.FC = () => {
     setLoading(true);
     try {
       await login(email, password);
+      clearSessionExpired();
       showToast('Signed in successfully!', 'success');
-      navigate('/');
-    } catch (err: any) {
-      const errMsg = err.response?.data?.detail || 'Invalid email or password. Please try again.';
+      navigate(redirectTo, { replace: true });
+    } catch (err: unknown) {
+      const errMsg = getErrorMessage(err, 'Invalid email or password. Please try again.');
       setError(errMsg);
       showToast(errMsg, 'error');
     } finally {
@@ -59,8 +66,15 @@ const Login: React.FC = () => {
             <p className="text-xs text-slate-500 mt-1">Sign in to search, filter, and buy cars</p>
           </div>
 
+          {showExpired && !error && (
+            <div role="status" className="mb-6 flex items-start gap-2.5 bg-amber-50 border border-amber-100 p-4 rounded-xl text-amber-800 text-xs leading-relaxed">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+              <span>Your session has expired. Please sign in again.</span>
+            </div>
+          )}
+
           {error && (
-            <div className="mb-6 flex items-start gap-2.5 bg-rose-50 border border-rose-100 p-4 rounded-xl text-rose-700 text-xs leading-relaxed">
+            <div role="alert" className="mb-6 flex items-start gap-2.5 bg-rose-50 border border-rose-100 p-4 rounded-xl text-rose-700 text-xs leading-relaxed">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
               <span>{error}</span>
             </div>
@@ -86,9 +100,14 @@ const Login: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="password" className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="password" className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+                  Password
+                </label>
+                <Link to="/forgot-password" className="text-[11px] font-bold text-blue-600 hover:text-blue-700">
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="absolute left-4 top-3.5 h-4.5 w-4.5 text-slate-400" />
                 <input
