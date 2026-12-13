@@ -3,6 +3,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { UserPlus, User, Mail, Lock, AlertCircle, Car, ArrowLeft } from 'lucide-react';
+import { getErrorMessage } from '../services/api';
+import { validatePassword } from '../utils/format';
 
 const Register: React.FC = () => {
   const { register, login } = useAuth();
@@ -19,20 +21,21 @@ const Register: React.FC = () => {
     setError(null);
     setLoading(true);
 
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long');
+    const passwordProblem = validatePassword(password);
+    if (passwordProblem) {
+      setError(passwordProblem);
       setLoading(false);
-      showToast('Password must be at least 8 characters long', 'warning');
+      showToast(passwordProblem, 'warning');
       return;
     }
 
     try {
       await register(name, email, password);
       await login(email, password);
-      showToast(`Account created! Welcome, ${name}.`, 'success');
+      showToast(`Account created! Welcome, ${name}. Check your inbox to verify your email.`, 'success');
       navigate('/');
-    } catch (err: any) {
-      const errMsg = err.response?.data?.detail || 'Email already exists or registration failed.';
+    } catch (err: unknown) {
+      const errMsg = getErrorMessage(err, 'Email already exists or registration failed.');
       setError(errMsg);
       showToast(errMsg, 'error');
     } finally {

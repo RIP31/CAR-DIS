@@ -4,6 +4,7 @@ import { X, ArrowRight, BarChart3 } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
 import { getCarImage } from './VehicleCard';
 import { parseVehicleDescription } from '../utils/vehicleHelper';
+import { formatPrice } from '../utils/money';
 
 const CompareBar: React.FC = () => {
   const { compareList, removeFromCompare, clearCompare } = useCompare();
@@ -43,7 +44,7 @@ const CompareBar: React.FC = () => {
                       {vehicle.make} {vehicle.model}
                     </p>
                     <p className="text-[10px] text-slate-500 font-semibold">
-                      ${vehicle.price.toLocaleString()}
+                      {formatPrice(vehicle.price)}
                     </p>
                   </div>
                   <button

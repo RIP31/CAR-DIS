@@ -14,11 +14,13 @@ import {
   Info
 } from 'lucide-react';
 import type { Vehicle } from '../types';
-import api from '../services/api';
+import api, { getErrorMessage } from '../services/api';
+import { EMAIL_PATTERN, isValidPhone, localDateISO, maskValue } from '../utils/format';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getCarImage } from './VehicleCard';
 import { parseVehicleDescription } from '../utils/vehicleHelper';
+import { formatPrice } from '../utils/money';
 
 interface ReservationWizardModalProps {
   vehicle: Vehicle;
@@ -117,20 +119,30 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
     if (currentStep === 1) {
       if (!formData.customer_name.trim()) newErrors.customer_name = 'Full name is required';
       if (!formData.customer_email.trim()) newErrors.customer_email = 'Email is required';
-      else if (!/\S+@\S+\.\S+/.test(formData.customer_email)) newErrors.customer_email = 'Invalid email address';
+      else if (!EMAIL_PATTERN.test(formData.customer_email.trim())) newErrors.customer_email = 'Invalid email address';
       if (!formData.phone.trim()) newErrors.phone = 'Mobile number is required';
+      else if (!isValidPhone(formData.phone)) newErrors.phone = 'Enter a valid phone number (digits, spaces, +, -)';
+      if (formData.alternate_phone && formData.alternate_phone.trim() && !isValidPhone(formData.alternate_phone)) {
+        newErrors.alternate_phone = 'Enter a valid phone number';
+      }
     } else if (currentStep === 2) {
       if (!formData.address_line.trim()) newErrors.address_line = 'Address is required';
       if (!formData.city.trim()) newErrors.city = 'City is required';
       if (!formData.state.trim()) newErrors.state = 'State is required';
       if (!formData.country.trim()) newErrors.country = 'Country is required';
       if (!formData.postal_code.trim()) newErrors.postal_code = 'Postal code is required';
+      else if (formData.postal_code.trim().length > 20) newErrors.postal_code = 'Postal code is too long';
     } else if (currentStep === 3) {
       if (!formData.govt_id_type.trim()) newErrors.govt_id_type = 'Government ID type is required';
-      if (!formData.govt_id_number.trim()) newErrors.govt_id_number = 'Government ID number is required';
+      const idNumber = formData.govt_id_number.trim();
+      if (!idNumber) newErrors.govt_id_number = 'Government ID number is required';
+      else if (idNumber.length < 4 || idNumber.length > 64) newErrors.govt_id_number = 'ID number must be 4 to 64 characters';
+      if (formData.driving_license_number.trim().length > 64) newErrors.driving_license_number = 'License number is too long';
       if (!formData.date_of_birth) newErrors.date_of_birth = 'Date of birth is required';
+      else if (formData.date_of_birth >= localDateISO()) newErrors.date_of_birth = 'Date of birth must be in the past';
     } else if (currentStep === 4) {
       if (!formData.preferred_visit_date) newErrors.preferred_visit_date = 'Preferred visit date is required';
+      else if (formData.preferred_visit_date < localDateISO()) newErrors.preferred_visit_date = 'Visit date cannot be in the past';
       if (!formData.preferred_visit_time) newErrors.preferred_visit_time = 'Preferred visit time is required';
     }
 
@@ -171,9 +183,8 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
       showToast('Reservation Request Submitted Successfully!', 'success');
       onSuccess(resData.reservation_number || 'RES-PENDING');
       setStep(6); // Success screen
-    } catch (err: any) {
-      const errorMsg = err.response?.data?.detail || 'Failed to submit reservation. Please try again.';
-      showToast(errorMsg, 'error');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Failed to submit reservation. Please try again.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -181,7 +192,7 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
 
   const handleGoToReservations = () => {
     onClose();
-    navigate('/my-reservations');
+    navigate('/my-purchases');
   };
 
   const { variant, images } = parseVehicleDescription(vehicle.description || null, vehicle.model, vehicle.image_url || null);
@@ -316,9 +327,12 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                     name="alternate_phone"
                     value={formData.alternate_phone}
                     onChange={handleChange}
-                    className="w-full p-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    className={`w-full p-3 border rounded-xl text-sm focus:outline-none focus:ring-2 ${
+                      errors.alternate_phone ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-200 focus:ring-blue-100'
+                    }`}
                     placeholder="Enter alternate number"
                   />
+                  {errors.alternate_phone && <p className="text-rose-600 text-[10px] font-bold mt-1">{errors.alternate_phone}</p>}
                 </div>
               </div>
             </div>
@@ -442,6 +456,8 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                     name="govt_id_number"
                     value={formData.govt_id_number}
                     onChange={handleChange}
+                    autoComplete="off"
+                    maxLength={64}
                     className={`w-full p-3 border rounded-xl text-sm focus:outline-none focus:ring-2 ${
                       errors.govt_id_number ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-200 focus:ring-blue-100'
                     }`}
@@ -457,9 +473,14 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                     name="driving_license_number"
                     value={formData.driving_license_number}
                     onChange={handleChange}
-                    className="w-full p-3 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    autoComplete="off"
+                    maxLength={64}
+                    className={`w-full p-3 border rounded-xl text-sm focus:outline-none focus:ring-2 ${
+                      errors.driving_license_number ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-200 focus:ring-blue-100'
+                    }`}
                     placeholder="Enter Driving License"
                   />
+                  {errors.driving_license_number && <p className="text-rose-600 text-[10px] font-bold mt-1">{errors.driving_license_number}</p>}
                 </div>
 
                 <div className="space-y-1.5">
@@ -469,6 +490,7 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                     name="date_of_birth"
                     value={formData.date_of_birth}
                     onChange={handleChange}
+                    max={localDateISO()}
                     className={`w-full p-3 border rounded-xl text-sm focus:outline-none focus:ring-2 ${
                       errors.date_of_birth ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-200 focus:ring-blue-100'
                     }`}
@@ -537,7 +559,7 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                         name="preferred_visit_date"
                         value={formData.preferred_visit_date}
                         onChange={handleChange}
-                        min={new Date().toISOString().split('T')[0]}
+                        min={localDateISO()}
                         className={`w-full p-3 border rounded-xl text-sm focus:outline-none focus:ring-2 ${
                           errors.preferred_visit_date ? 'border-rose-400 focus:ring-rose-200' : 'border-slate-200 focus:ring-blue-100'
                         }`}
@@ -597,7 +619,7 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                   <h4 className="text-base font-bold leading-tight">{vehicle.make} {vehicle.model}</h4>
                   {variant && variant !== 'Standard' && <p className="text-xs text-slate-400">{variant}</p>}
                   <p className="text-sm font-semibold text-blue-400 font-['Outfit'] mt-1">
-                    ${vehicle.price.toLocaleString()}
+                    {formatPrice(vehicle.price)}
                   </p>
                 </div>
               </div>
@@ -631,8 +653,8 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                     Identity Info
                   </h4>
                   <p><span className="font-semibold text-slate-500">Type:</span> {formData.govt_id_type}</p>
-                  <p><span className="font-semibold text-slate-500">ID Number:</span> {formData.govt_id_number}</p>
-                  <p><span className="font-semibold text-slate-500">DL:</span> {formData.driving_license_number || 'N/A'}</p>
+                  <p><span className="font-semibold text-slate-500">ID Number:</span> {maskValue(formData.govt_id_number)}</p>
+                  <p><span className="font-semibold text-slate-500">DL:</span> {maskValue(formData.driving_license_number) || 'N/A'}</p>
                   <p><span className="font-semibold text-slate-500">DOB:</span> {formData.date_of_birth}</p>
                 </div>
 
@@ -696,7 +718,7 @@ export const ReservationWizardModal: React.FC<ReservationWizardModalProps> = ({
                 </div>
                 <div className="flex justify-between items-center text-xs">
                   <span className="text-slate-500">Booking Price</span>
-                  <span className="font-bold text-slate-900 font-['Outfit']">${vehicle.price.toLocaleString()}</span>
+                  <span className="font-bold text-slate-900 font-['Outfit']">{formatPrice(vehicle.price)}</span>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-start gap-2 bg-amber-50/60 border border-amber-100 p-2.5 rounded-xl">
                   <Info className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />

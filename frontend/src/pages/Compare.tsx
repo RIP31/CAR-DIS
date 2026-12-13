@@ -5,6 +5,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { parseVehicleDescription } from '../utils/vehicleHelper';
 import { getCarImage } from '../components/VehicleCard';
 import { BarChart3, X, ArrowRight, ArrowLeft } from 'lucide-react';
+import { formatPrice } from '../utils/money';
 
 const Compare: React.FC = () => {
   const { compareList, removeFromCompare, clearCompare } = useCompare();
@@ -41,7 +42,7 @@ const Compare: React.FC = () => {
   }));
 
   const specRows = [
-    { label: 'Price', getValue: (v: typeof parsedVehicles[0]) => `$${v.vehicle.price.toLocaleString()}` },
+    { label: 'Price', getValue: (v: typeof parsedVehicles[0]) => `${formatPrice(v.vehicle.price)}` },
     { label: 'Model Year', getValue: (v: typeof parsedVehicles[0]) => v.vehicle.year.toString() },
     { label: 'Category', getValue: (v: typeof parsedVehicles[0]) => v.vehicle.category },
     { label: 'Variant', getValue: (v: typeof parsedVehicles[0]) => v.variant || 'Standard' },
@@ -103,7 +104,7 @@ const Compare: React.FC = () => {
                   />
                   <h3 className="text-sm font-bold text-slate-900">{vehicle.make} {vehicle.model}</h3>
                   <p className="text-lg font-extrabold text-blue-600 font-['Outfit'] mt-1">
-                    ${vehicle.price.toLocaleString()}
+                    {formatPrice(vehicle.price)}
                   </p>
                 </div>
               );

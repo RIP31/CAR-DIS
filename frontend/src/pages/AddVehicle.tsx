@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import api from '../services/api';
+import api, { getErrorMessage } from '../services/api';
+import ImageUploadButton from '../components/ImageUploadButton';
 import MainLayout from '../layouts/MainLayout';
 import { useToast } from '../context/ToastContext';
 import { ChevronLeft, Save, Image as ImageIcon } from 'lucide-react';
@@ -81,8 +82,8 @@ const AddVehicle: React.FC = () => {
 
       showToast('Vehicle registered successfully!', 'success');
       navigate('/admin');
-    } catch (err: any) {
-      const errorMsg = err.response?.data?.detail || 'Failed to register vehicle.';
+    } catch (err: unknown) {
+      const errorMsg = getErrorMessage(err, 'Failed to register vehicle.');
       showToast(errorMsg, 'error');
     } finally {
       setIsSubmitting(false);
@@ -281,13 +282,17 @@ const AddVehicle: React.FC = () => {
               <ImageIcon className="h-4 w-4 text-blue-600" />
               Primary Vehicle Image URL (optional)
             </label>
-            <input
-              type="url"
-              placeholder="e.g. https://images.unsplash.com/photo-..."
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              className="w-full bg-white border border-slate-200 text-slate-950 rounded-xl py-3 px-4 outline-none focus:border-blue-600/30 text-sm font-medium"
-            />
+            <div className="flex gap-2">
+              <input
+                type="url"
+                placeholder="e.g. https://images.unsplash.com/photo-..."
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                maxLength={500}
+                className="w-full bg-white border border-slate-200 text-slate-950 rounded-xl py-3 px-4 outline-none focus:border-blue-600/30 text-sm font-medium"
+              />
+              <ImageUploadButton onUploaded={setImageUrl} />
+            </div>
           </div>
 
           {/* Additional Image URLs */}

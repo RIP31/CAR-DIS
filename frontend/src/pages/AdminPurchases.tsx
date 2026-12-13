@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { parseTimeline } from '../utils/timeline';
 import MainLayout from '../layouts/MainLayout';
-import api from '../services/api';
+import api, { getErrorMessage } from '../services/api';
+import Pagination from '../components/Pagination';
+import { readTotalCount } from '../utils/pagination';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import type { Purchase, Vehicle, PurchaseStatus } from '../types';
+import type { Purchase, PurchaseIdentity, Vehicle, PurchaseStatus } from '../types';
 import { PURCHASE_STATUSES } from '../types';
 import { getCarImage } from '../components/VehicleCard';
 import { 
@@ -24,8 +26,11 @@ import {
   Sliders,
   History,
   Lock,
-  Edit2
+  Edit2,
+  Eye
 } from 'lucide-react';
+import { logError } from '../utils/logger';
+import { formatPrice, sumMoney } from '../utils/money';
 
 // All 11 backend stages, in workflow order.
 const STATUS_OPTIONS: readonly PurchaseStatus[] = PURCHASE_STATUSES;
@@ -35,10 +40,19 @@ const AdminPurchases: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
+  const PAGE_SIZE = 50;
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<PurchaseStatus | ''>('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+
+  // Unmasked identity (admin only, audit-logged on the server); never kept after the dialog closes.
+  const [identity, setIdentity] = useState<PurchaseIdentity | null>(null);
+  const [identityLoading, setIdentityLoading] = useState(false);
   
   // Details Modal State
   const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null);
@@ -50,17 +64,28 @@ const AdminPurchases: React.FC = () => {
   const [editDealerNotes, setEditDealerNotes] = useState('');
   const [editExpectedDeliveryDate, setEditExpectedDeliveryDate] = useState('');
 
-  const fetchAllPurchases = async () => {
+  const fetchAllPurchases = async (targetPage: number, status: PurchaseStatus | '') => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const [purchasesRes, vehiclesRes] = await Promise.all([
-        api.get<Purchase[]>('/api/admin/purchases'),
-        api.get<Vehicle[]>('/api/vehicles')
+        api.get<Purchase[]>('/api/admin/purchases', {
+          params: {
+            limit: PAGE_SIZE,
+            offset: (targetPage - 1) * PAGE_SIZE,
+            ...(status ? { status } : {}),
+          },
+        }),
+        vehicles.length ? Promise.resolve({ data: vehicles }) : api.get<Vehicle[]>('/api/vehicles'),
       ]);
       setPurchases(purchasesRes.data);
+      setTotal(readTotalCount(purchasesRes.headers, purchasesRes.data.length));
       setVehicles(vehiclesRes.data);
     } catch (err) {
-      console.error('Failed to load purchases', err);
-      showToast('Failed to load sales database.', 'error');
+      logError('Failed to load purchases', err);
+      const message = getErrorMessage(err, 'Failed to load sales database.');
+      setLoadError(message);
+      showToast(message, 'error');
     } finally {
       setLoading(false);
     }
@@ -68,13 +93,33 @@ const AdminPurchases: React.FC = () => {
 
   useEffect(() => {
     if (user?.role === 'ADMIN') {
-      fetchAllPurchases();
+      fetchAllPurchases(page, statusFilter);
     } else {
       navigate('/');
     }
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.role, page, statusFilter]);
+
+  const closeDetails = () => {
+    setSelectedPurchase(null);
+    setIdentity(null);
+  };
+
+  const handleRevealIdentity = async () => {
+    if (!selectedPurchase) return;
+    setIdentityLoading(true);
+    try {
+      const response = await api.get<PurchaseIdentity>(`/api/admin/purchases/${selectedPurchase.id}/identity`);
+      setIdentity(response.data);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Could not load identity documents.'), 'error');
+    } finally {
+      setIdentityLoading(false);
+    }
+  };
 
   const handleOpenDetails = (purchase: Purchase) => {
+    setIdentity(null);
     const match = vehicles.find(v => v.id === purchase.vehicle_id) || null;
     setSelectedPurchase(purchase);
     setSelectedVehicle(match);
@@ -94,9 +139,8 @@ const AdminPurchases: React.FC = () => {
       
       // Update local state
       setPurchases(prev => prev.map(p => p.id === purchaseId ? response.data : p));
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || 'Failed to update reservation status.';
-      showToast(msg, 'error');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Failed to update reservation status.'), 'error');
     } finally {
       setUpdatingId(null);
     }
@@ -118,9 +162,8 @@ const AdminPurchases: React.FC = () => {
       setPurchases(prev => prev.map(p => p.id === selectedPurchase.id ? response.data : p));
       // Update modal copy
       setSelectedPurchase(response.data);
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || 'Failed to update reservation dossier.';
-      showToast(msg, 'error');
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, 'Failed to update reservation dossier.'), 'error');
     } finally {
       setUpdatingId(null);
     }
@@ -149,8 +192,8 @@ const AdminPurchases: React.FC = () => {
 
   // Calculate metrics
   const activeReservations = purchases.filter(p => !['Delivered', 'Rejected', 'Cancelled'].includes(p.status)).length;
-  const totalVolumeSales = purchases.reduce((acc, p) => !['Rejected', 'Cancelled'].includes(p.status) ? acc + p.purchase_price : acc, 0);
-  const totalSubmissions = purchases.length;
+  const totalVolumeSales = sumMoney(purchases.filter((p) => !['Rejected', 'Cancelled'].includes(p.status)).map((p) => p.purchase_price));
+  const totalSubmissions = total;
 
   return (
     <MainLayout>
@@ -169,12 +212,27 @@ const AdminPurchases: React.FC = () => {
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Search customer, reservation no, email..."
+              placeholder="Search this page: customer, reservation no..."
+              aria-label="Search reservations on this page"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 text-xs font-semibold bg-white border border-slate-200 rounded-xl outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-300 transition-all text-slate-700 shadow-sm"
             />
           </div>
+          <select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value as PurchaseStatus | '');
+              setPage(1);
+            }}
+            className="w-full md:w-56 px-3 py-2.5 text-xs font-semibold bg-white border border-slate-200 rounded-xl text-slate-700 shadow-sm"
+          >
+            <option value="">All statuses</option>
+            {STATUS_OPTIONS.map((status) => (
+              <option key={status} value={status}>{status}</option>
+            ))}
+          </select>
         </div>
 
         {/* Stats Grid */}
@@ -183,9 +241,9 @@ const AdminPurchases: React.FC = () => {
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Pipeline Deal Value</span>
             <div className="flex items-center gap-1.5">
               <DollarSign className="h-5 w-5 text-emerald-500 shrink-0" />
-              <span className="text-2xl font-extrabold text-slate-900 font-['Outfit']">${totalVolumeSales.toLocaleString()}</span>
+              <span className="text-2xl font-extrabold text-slate-900 font-['Outfit']">{formatPrice(totalVolumeSales)}</span>
             </div>
-            <span className="text-[10px] text-slate-500 block font-medium">Excluding rejected/cancelled reservations</span>
+            <span className="text-[10px] text-slate-500 block font-medium">Excluding rejected/cancelled reservations (current page)</span>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-2">
@@ -211,6 +269,16 @@ const AdminPurchases: React.FC = () => {
         {loading ? (
           <div className="flex items-center justify-center py-24">
             <Loader2 className="h-8 w-8 text-blue-600 animate-spin" />
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="text-center py-16 bg-white rounded-3xl border border-rose-100 space-y-4 shadow-sm">
+            <p className="text-sm text-slate-600">{loadError}</p>
+            <button
+              onClick={() => fetchAllPurchases(page, statusFilter)}
+              className="inline-flex bg-slate-900 hover:bg-slate-800 text-white px-6 py-3 rounded-full font-bold text-xs uppercase tracking-wider cursor-pointer border-none"
+            >
+              Try again
+            </button>
           </div>
         ) : filteredPurchases.length === 0 ? (
           <div className="text-center py-20 bg-white rounded-3xl border border-slate-200 space-y-4">
@@ -256,7 +324,7 @@ const AdminPurchases: React.FC = () => {
                         </div>
                       </td>
                       <td className="p-4 text-right font-extrabold text-blue-600 font-['Outfit'] text-sm">
-                        ${purchase.purchase_price.toLocaleString()}
+                        {formatPrice(purchase.purchase_price)}
                       </td>
                       <td className="p-4 text-slate-500 font-medium">
                         <div className="flex flex-col">
@@ -317,6 +385,9 @@ const AdminPurchases: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            <div className="px-6 pb-4">
+              <Pagination page={page} pageSize={PAGE_SIZE} total={total} onPageChange={setPage} disabled={loading} />
+            </div>
           </div>
         )}
 
@@ -325,7 +396,7 @@ const AdminPurchases: React.FC = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div
               className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-              onClick={() => setSelectedPurchase(null)}
+              onClick={closeDetails}
             />
             <div className="relative bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto flex flex-col animate-fade-in-up">
               {/* Header */}
@@ -335,7 +406,7 @@ const AdminPurchases: React.FC = () => {
                   <p className="text-xs text-slate-500 mt-0.5">Dossier ID: {selectedPurchase.reservation_number || selectedPurchase.id}</p>
                 </div>
                 <button
-                  onClick={() => setSelectedPurchase(null)}
+                  onClick={closeDetails}
                   className="p-1.5 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer border-none bg-transparent"
                 >
                   <XCircle className="h-5 w-5 text-slate-400 hover:text-slate-600" />
@@ -437,16 +508,39 @@ const AdminPurchases: React.FC = () => {
                           </p>
                         </div>
                         <div>
-                          <p className="text-slate-400 font-normal">Government ID Verified</p>
-                          <p className="mt-0.5">{selectedPurchase.govt_id_type} : {selectedPurchase.govt_id_number}</p>
+                          <p className="text-slate-400 font-normal">Government ID</p>
+                          <p className="mt-0.5">
+                            {selectedPurchase.govt_id_type || 'N/A'} : {(identity ? identity.govt_id_number : selectedPurchase.govt_id_number) || 'Not provided'}
+                          </p>
                         </div>
                         <div>
                           <p className="text-slate-400 font-normal">Driving License</p>
-                          <p className="mt-0.5">{selectedPurchase.driving_license_number || 'N/A'}</p>
+                          <p className="mt-0.5">{(identity ? identity.driving_license_number : selectedPurchase.driving_license_number) || 'N/A'}</p>
                         </div>
                         <div>
                           <p className="text-slate-400 font-normal">DOB</p>
-                          <p className="mt-0.5">{selectedPurchase.date_of_birth}</p>
+                          <p className="mt-0.5">{(identity ? identity.date_of_birth : selectedPurchase.date_of_birth) || 'Not provided'}</p>
+                        </div>
+                        <div className="col-span-2">
+                          {identity ? (
+                            <button
+                              type="button"
+                              onClick={() => setIdentity(null)}
+                              className="text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-700 cursor-pointer bg-transparent border-none p-0"
+                            >
+                              Hide identity documents
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleRevealIdentity}
+                              disabled={identityLoading}
+                              className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-blue-600 hover:text-blue-700 cursor-pointer bg-transparent border-none p-0 disabled:opacity-50"
+                            >
+                              {identityLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Eye className="h-3 w-3" />}
+                              Reveal full identity (access is logged)
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -513,7 +607,7 @@ const AdminPurchases: React.FC = () => {
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-500 font-normal">Booking Price</span>
-                          <span className="text-blue-600 font-bold">${selectedPurchase.purchase_price.toLocaleString()}</span>
+                          <span className="text-blue-600 font-bold">{formatPrice(selectedPurchase.purchase_price)}</span>
                         </div>
                       </div>
                     </div>
@@ -550,7 +644,7 @@ const AdminPurchases: React.FC = () => {
               {/* Footer Actions */}
               <div className="p-6 border-t border-slate-100 bg-slate-50 flex gap-3 shrink-0">
                 <button
-                  onClick={() => setSelectedPurchase(null)}
+                  onClick={closeDetails}
                   className="flex-1 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer border-none"
                 >
                   Close
@@ -558,7 +652,7 @@ const AdminPurchases: React.FC = () => {
                 {isInvoiceAvailable(selectedPurchase.status) ? (
                   <Link
                     to={`/invoice/${selectedPurchase.id}`}
-                    onClick={() => setSelectedPurchase(null)}
+                    onClick={closeDetails}
                     className="flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all text-center flex items-center justify-center gap-1.5 shadow-md"
                   >
                     <FileText className="h-4 w-4" />

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Calculator, TrendingUp, DollarSign, Percent } from 'lucide-react';
+import { calculateEmi, formatMoney, fromCents, toCents } from '../utils/money';
 
 interface EmiResult {
   monthlyEmi: number;
@@ -9,37 +10,25 @@ interface EmiResult {
 }
 
 const EmiCalculator: React.FC<{ vehiclePrice: number }> = ({ vehiclePrice }) => {
-  const [downPayment, setDownPayment] = useState(vehiclePrice * 0.2);
+  const [downPayment, setDownPayment] = useState(() => Math.round(vehiclePrice * 0.2));
   const [loanTerm, setLoanTerm] = useState(5);
   const [interestRate, setInterestRate] = useState(4.5);
 
   const result: EmiResult = useMemo(() => {
-    const principal = Math.max(0, vehiclePrice - downPayment);
-    const monthlyRate = interestRate / 100 / 12;
-    const months = loanTerm * 12;
-
-    let monthlyEmi = 0;
-    if (monthlyRate === 0) {
-      monthlyEmi = months > 0 ? principal / months : 0;
-    } else {
-      monthlyEmi =
-        (principal * monthlyRate * Math.pow(1 + monthlyRate, months)) /
-        (Math.pow(1 + monthlyRate, months) - 1);
-    }
-
-    const totalPayment = monthlyEmi * months;
-    const totalInterest = totalPayment - principal;
-
+    const emi = calculateEmi(toCents(vehiclePrice), toCents(downPayment), interestRate, loanTerm);
     return {
-      monthlyEmi: isNaN(monthlyEmi) || !isFinite(monthlyEmi) ? 0 : monthlyEmi,
-      totalInterest: isNaN(totalInterest) || !isFinite(totalInterest) ? 0 : totalInterest,
-      totalPayment: isNaN(totalPayment) || !isFinite(totalPayment) ? 0 : totalPayment,
-      loanAmount: principal,
+      monthlyEmi: fromCents(emi.monthlyCents),
+      totalInterest: fromCents(emi.totalInterestCents),
+      totalPayment: fromCents(emi.totalPaymentCents),
+      loanAmount: fromCents(emi.loanCents),
     };
   }, [vehiclePrice, downPayment, loanTerm, interestRate]);
 
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+  // Whole dollars for headline figures; the monthly instalment keeps cents.
+  const formatCurrency = (value: number) => formatMoney(value, 0);
+  const downPaymentPercent = vehiclePrice > 0 ? Math.round((Math.min(downPayment, vehiclePrice) / vehiclePrice) * 100) : 0;
+  const clampDownPayment = (value: number) =>
+    setDownPayment(Number.isFinite(value) ? Math.min(Math.max(0, value), vehiclePrice) : 0);
 
   return (
     <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 space-y-6 shadow-sm">
@@ -63,7 +52,7 @@ const EmiCalculator: React.FC<{ vehiclePrice: number }> = ({ vehiclePrice }) => 
               <input
                 type="number"
                 value={downPayment}
-                onChange={(e) => setDownPayment(Number(e.target.value))}
+                onChange={(e) => clampDownPayment(Number(e.target.value))}
                 max={vehiclePrice}
                 className="w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 transition-all"
               />
@@ -74,11 +63,11 @@ const EmiCalculator: React.FC<{ vehiclePrice: number }> = ({ vehiclePrice }) => 
               max={vehiclePrice}
               step={500}
               value={downPayment}
-              onChange={(e) => setDownPayment(Number(e.target.value))}
+              onChange={(e) => clampDownPayment(Number(e.target.value))}
               className="w-full h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
             />
             <p className="text-[10px] text-slate-500 font-semibold">
-              {Math.round((downPayment / vehiclePrice) * 100)}% of vehicle price ({formatCurrency(downPayment)})
+              {downPaymentPercent}% of vehicle price ({formatCurrency(downPayment)})
             </p>
           </div>
 
@@ -130,7 +119,7 @@ const EmiCalculator: React.FC<{ vehiclePrice: number }> = ({ vehiclePrice }) => 
             {/* Prominent Monthly EMI Callout */}
             <div className="text-center pb-4 border-b border-slate-200/60">
               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Monthly Payment (EMI)</span>
-              <span className="text-3xl font-extrabold text-blue-600 font-['Outfit'] block leading-none">{formatCurrency(result.monthlyEmi)}</span>
+              <span className="text-3xl font-extrabold text-blue-600 font-['Outfit'] block leading-none">{formatMoney(result.monthlyEmi, 2)}</span>
             </div>
 
             {/* Sub details with clear spacing */}

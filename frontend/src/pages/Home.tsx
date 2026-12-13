@@ -7,6 +7,7 @@ import MainLayout from '../layouts/MainLayout';
 import VehicleCard from '../components/VehicleCard';
 import CallbackForm from '../components/CallbackForm';
 import { CardSkeleton } from '../components/LoadingSkeleton';
+import { logError } from '../utils/logger';
 
 const BRANDS = [
   { name: 'BMW', slug: 'bmw', color: '0066B1' },
@@ -85,7 +86,7 @@ const Home: React.FC = () => {
         // Latest arrivals = sorted by date or first few
         setLatestVehicles(list.slice(0, 6));
       } catch (err) {
-        console.error('Failed to load home content', err);
+        logError('Failed to load home content', err);
       } finally {
         setLoading(false);
       }

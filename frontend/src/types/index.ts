@@ -5,6 +5,7 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  email_verified?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -82,9 +83,11 @@ export interface Purchase {
   country: string;
   postal_code: string;
   govt_id_type: string;
-  govt_id_number: string;
-  driving_license_number?: string;
-  date_of_birth: string;
+  /** Masked by the API (e.g. "****1234"); full values need the audited admin endpoint. */
+  govt_id_number: string | null;
+  driving_license_number?: string | null;
+  /** Masked by the API as YYYY-**-**. */
+  date_of_birth: string | null;
   finance_required: boolean;
   trade_in_required: boolean;
   preferred_visit_date: string;
@@ -112,4 +115,19 @@ export interface CallbackRequest {
   message: string | null;
   vehicle_id: string | null;
   created_at: string;
+}
+
+export interface PurchaseIdentity {
+  id: string;
+  reservation_number: string | null;
+  customer_name: string;
+  govt_id_type: string | null;
+  govt_id_number: string | null;
+  driving_license_number: string | null;
+  date_of_birth: string | null;
+}
+
+export interface Paged<T> {
+  items: T[];
+  total: number;
 }

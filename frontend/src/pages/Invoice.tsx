@@ -4,6 +4,8 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import type { Purchase } from '../types';
 import { FileText, Printer, ChevronLeft, Building2, Lock } from 'lucide-react';
+import { logError } from '../utils/logger';
+import { formatCents, toCents, unitPriceCents } from '../utils/money';
 
 const Invoice: React.FC = () => {
   const { purchaseId } = useParams<{ purchaseId: string }>();
@@ -17,7 +19,7 @@ const Invoice: React.FC = () => {
         const response = await api.get<Purchase>(`/api/purchases/${purchaseId}`);
         setPurchase(response.data);
       } catch (err) {
-        console.error('Failed to fetch purchase', err);
+        logError('Failed to fetch purchase', err);
       } finally {
         setLoading(false);
       }
@@ -79,6 +81,9 @@ const Invoice: React.FC = () => {
   }
 
   const invoiceDate = new Date(purchase.purchase_date);
+  const totalCents = toCents(purchase.purchase_price);
+  const unitCents = unitPriceCents(totalCents, purchase.quantity);
+  const isVoid = purchase.status === 'Cancelled' || purchase.status === 'Rejected';
 
   return (
     <div className="min-h-screen bg-slate-100 py-8 px-4 print:bg-white print:py-0">
@@ -125,9 +130,9 @@ const Invoice: React.FC = () => {
           <div className="grid grid-cols-2 gap-8">
             <div className="space-y-1 text-xs">
               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Bill To</span>
-              <p className="text-sm font-bold text-slate-900">{(purchase as any).customer_name || user?.name || 'Customer'}</p>
-              <p className="text-slate-500">{(purchase as any).customer_email || user?.email || ''}</p>
-              <p className="text-slate-500">{(purchase as any).phone || ''}</p>
+              <p className="text-sm font-bold text-slate-900">{purchase.customer_name || user?.name || 'Customer'}</p>
+              <p className="text-slate-500">{purchase.customer_email || user?.email || ''}</p>
+              <p className="text-slate-500">{purchase.phone || ''}</p>
               <p className="text-slate-400 font-normal leading-relaxed mt-1 whitespace-pre-line max-w-[240px]">
                 {purchase.address_line}{'\n'}
                 {purchase.city}, {purchase.state}, {purchase.postal_code}{'\n'}
@@ -140,9 +145,11 @@ const Invoice: React.FC = () => {
                 {invoiceDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
               </p>
               <span
-                className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full mt-1 bg-emerald-50 text-emerald-600 border border-emerald-200"
+                className={`inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full mt-1 border ${
+                  isVoid ? 'bg-rose-50 text-rose-600 border-rose-200' : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                }`}
               >
-                {purchase.status}
+                {isVoid ? `Void - ${purchase.status}` : purchase.status}
               </span>
               <div className="text-[10px] text-slate-400 font-mono mt-2">
                 Res ID: {purchase.reservation_number}
@@ -169,10 +176,10 @@ const Invoice: React.FC = () => {
                   </td>
                   <td className="p-4 text-center text-slate-600">{purchase.quantity}</td>
                   <td className="p-4 text-right text-slate-600 font-['Outfit']">
-                    ${(purchase.purchase_price / purchase.quantity).toLocaleString()}
+                    {formatCents(unitCents)}
                   </td>
                   <td className="p-4 text-right font-bold text-slate-900 font-['Outfit']">
-                    ${purchase.purchase_price.toLocaleString()}
+                    {formatCents(totalCents)}
                   </td>
                 </tr>
               </tbody>
@@ -185,17 +192,17 @@ const Invoice: React.FC = () => {
               <div className="flex justify-between text-sm">
                 <span className="text-slate-500">Subtotal</span>
                 <span className="font-semibold text-slate-900 font-['Outfit']">
-                  ${purchase.purchase_price.toLocaleString()}
+                  {formatCents(totalCents)}
                 </span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Tax (0%)</span>
-                <span className="font-semibold text-slate-900">$0.00</span>
+                <span className="text-slate-500">Taxes &amp; registration</span>
+                <span className="font-semibold text-slate-500 text-xs">Calculated at delivery</span>
               </div>
               <div className="border-t border-slate-200 pt-2 flex justify-between">
-                <span className="text-sm font-bold text-slate-900">Total</span>
+                <span className="text-sm font-bold text-slate-900">Total (excl. taxes)</span>
                 <span className="text-xl font-extrabold text-blue-600 font-['Outfit']">
-                  ${purchase.purchase_price.toLocaleString()}
+                  {formatCents(totalCents)}
                 </span>
               </div>
             </div>

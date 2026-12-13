@@ -4,8 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { User, Mail, Calendar, Key, ShieldCheck, ShoppingCart, Car, ArrowRight, FileText } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import api from '../services/api';
+import api, { getErrorMessage } from '../services/api';
 import type { Purchase, PurchaseStatus } from '../types';
+import { formatPrice } from '../utils/money';
 
 const STATUS_STEPS: { label: string; value: PurchaseStatus }[] = [
   { label: 'Submitted', value: 'Reservation Submitted' },
@@ -24,16 +25,29 @@ const Profile: React.FC = () => {
   const { showToast } = useToast();
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resending, setResending] = useState(false);
+
+  const handleResendVerification = async () => {
+    setResending(true);
+    try {
+      const response = await api.post<{ detail: string }>('/api/auth/verify-email/resend');
+      showToast(response.data.detail, 'success');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Could not send a verification email.'), 'error');
+    } finally {
+      setResending(false);
+    }
+  };
 
   useEffect(() => {
     const fetchPurchases = async () => {
       if (!user) return;
       setLoading(true);
       try {
-        const response = await api.get<Purchase[]>('/api/purchases/my-purchases');
+        const response = await api.get<Purchase[]>('/api/purchases/my-purchases', { params: { limit: 20 } });
         setPurchases(response.data);
-      } catch (err: any) {
-        showToast(err.response?.data?.detail || 'Failed to load purchases', 'error');
+      } catch (err: unknown) {
+        showToast(getErrorMessage(err, 'Failed to load purchases'), 'error');
       } finally {
         setLoading(false);
       }
@@ -56,6 +70,21 @@ const Profile: React.FC = () => {
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">User Profile Portal</h1>
           <p className="text-sm text-slate-500 mt-1">Manage registration credentials and view purchase history</p>
         </div>
+
+        {user.email_verified === false && (
+          <div role="status" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50 border border-amber-100 rounded-2xl p-4 text-amber-800 text-xs">
+            <span>
+              <strong>Verify your email address.</strong> We sent a confirmation link to {user.email}. Verification may be required before you can reserve a vehicle.
+            </span>
+            <button
+              onClick={handleResendVerification}
+              disabled={resending}
+              className="shrink-0 px-4 py-2 rounded-xl bg-white border border-amber-200 font-bold uppercase tracking-wider text-[10px] text-amber-700 hover:bg-amber-100 cursor-pointer disabled:opacity-50"
+            >
+              {resending ? 'Sending...' : 'Resend link'}
+            </button>
+          </div>
+        )}
 
         {/* Info Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
@@ -160,7 +189,7 @@ const Profile: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="text-base font-extrabold text-blue-600 font-['Outfit']">
-                            ${purchase.purchase_price.toLocaleString()}
+                            {formatPrice(purchase.purchase_price)}
                           </span>
                           <Link
                             to={`/invoice/${purchase.id}`}
