@@ -37,3 +37,9 @@ lerna-debug.log*
 # Local databases and scratch output
 *.sqlite3
 test_db.db
+
+# Test coverage output
+coverage/
+.coverage
+htmlcov/
+lcov.info
