@@ -30,10 +30,24 @@ config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 target_metadata = Base.metadata
 
 
+def _include_name(name, type_, parent_names) -> bool:
+    """Only compare tables this application owns.
+
+    Supabase keeps its own tables (auth, storage, realtime ...) in the same
+    database and, depending on the role's search_path, they can be visible to
+    reflection. Without this filter ``alembic revision --autogenerate`` would
+    propose dropping them.
+    """
+    if type_ == "table":
+        return name in target_metadata.tables
+    return True
+
+
 def _configure_kwargs(url: str) -> dict:
     return {
         "target_metadata": target_metadata,
         "compare_type": True,
+        "include_name": _include_name,
         "render_as_batch": url.startswith("sqlite"),
     }
 

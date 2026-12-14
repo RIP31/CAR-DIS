@@ -73,17 +73,31 @@ def _parse_time(raw: Any) -> time | None:
 def _parse_timeline(raw: Any, status: str | None, created_at: Any) -> list[dict]:
     if raw is None or str(raw).strip() == "":
         return []
-    if isinstance(raw, list):
-        return raw
-    try:
-        value = json.loads(raw)
-    except (TypeError, ValueError):
-        value = None
-    if isinstance(value, list):
-        return [entry for entry in value if isinstance(entry, dict)]
-    stamp = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at or "")
-    return [{"status": status or "Unknown", "timestamp": stamp, "note": f"Legacy timeline: {str(raw)[:1000]}", "actor": "migration"}]
 
+    if isinstance(raw, list):
+        value = raw
+    else:
+        try:
+            value = json.loads(raw)
+        except (TypeError, ValueError):
+            value = None
+
+    if isinstance(value, list) and all(isinstance(entry, dict) for entry in value):
+        return value
+
+    stamp = created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at or "")
+
+    if isinstance(value, list):
+        original = json.dumps(value, ensure_ascii=False, default=str)
+    else:
+        original = str(raw)
+
+    return [{
+        "status": status or "Unknown",
+        "timestamp": stamp,
+        "note": f"Legacy timeline preserved during migration: {original}",
+        "actor": "migration",
+    }]
 
 def upgrade() -> None:
     bind = op.get_bind()
