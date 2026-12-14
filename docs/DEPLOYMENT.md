@@ -61,6 +61,10 @@ intentional: the app must not run with insecure defaults.
 
 1. `GET https://<domain>/api/health` returns `{"status":"healthy"}`.
 2. `https://<domain>/docs` and `/openapi.json` return 404.
+   Deep links load the app: open `https://<domain>/login` and
+   `https://<domain>/reset-password?token=x` directly (not by clicking) and
+   refresh; both must render the page, not Vercel's `NOT_FOUND`. The
+   frontend service's `rewrites` in `vercel.json` provide this fallback.
 3. Response headers on `/` include `Content-Security-Policy`,
    `Strict-Transport-Security` and `X-Content-Type-Options: nosniff`.
 4. Register a new account: you receive a verification email; the account is a
